@@ -500,7 +500,7 @@ td.bb-khmer-name{font-family:'Noto Sans Khmer',Arial,sans-serif;font-size:14px;f
               <th>#</th>
               <th>Invoice No</th>
               <th>Customer Name</th>
-              <th>Salesman</th>
+              <th class="bb-dcc-selected-salesman">Salesman</th>
               <th>Sale Date</th>
               <th>Location</th>
               <th class="money">Cash USD</th>
@@ -588,7 +588,7 @@ td.bb-khmer-name{font-family:'Noto Sans Khmer',Arial,sans-serif;font-size:14px;f
         <table class="preview-table" style="min-width:1150px">
           <thead>
             <tr>
-              <th>Date</th><th>Invoice No</th><th>Customer</th><th>Salesman</th>
+              <th>Date</th><th>Invoice No</th><th>Customer</th><th class="bb-dcc-selected-salesman">Salesman</th>
               <th>Location</th><th>Currency</th><th class="money">Cash Amount</th>
               <th>Close Status</th><th>Action</th>
             </tr>
@@ -678,7 +678,7 @@ function dateOnly(v){
   return s.slice(0,10);
 }
 
-// Daily Cash Summary only: readable DD-Mon-YYYY date without timezone shifts.
+// Readable DD-Mon-YYYY display, leaving invoice dates and filter keys unchanged.
 function dailyCashSummaryDate(v){
   const iso=dateOnly(v);
   const match=iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -688,6 +688,13 @@ function dailyCashSummaryDate(v){
   return month?`${match[3]}-${month}-${match[1]}`:iso;
 }
 
+function dccCompactSelectionLayout(){return document.documentElement.dataset.bbDccCompactSelection==="1";}
+function dccDisplayCollectionDate(v){return dccCompactSelectionLayout()?dailyCashSummaryDate(v):String(v||"-");}
+function dccSalesmanHeader(names){
+  const unique=new Map();
+  for(const value of names){const name=String(value||"").trim()||"Not recorded";if(!unique.has(name.toLowerCase()))unique.set(name.toLowerCase(),name);}
+  return [...unique.values()].join(" / ")||"Not recorded";
+}
 function usd(v){
   return "$"+num(v).toLocaleString(undefined,{
     minimumFractionDigits:2,
@@ -1039,7 +1046,7 @@ function renderGroups(){
           ${canRequest?"":"disabled"}
           onchange='toggleGroupSelection(${JSON.stringify(g.key)},this.checked,this)'>
       </td>
-      <td><strong>${esc(g.saleDate)}</strong></td>
+      <td><strong>${esc(dccDisplayCollectionDate(g.saleDate))}</strong></td>
       <td><strong>${esc(g.invoices?.[0]?.invoiceNo||"-")}</strong></td>
       <td class="bb-khmer-name">${esc(g.salesman||"-")}</td>
       <td><strong>${esc(g.locationName)}</strong></td>
@@ -1342,6 +1349,13 @@ function renderCloseSelectedPage(){
   const start=(closePage-1)*CLOSE_PAGE_SIZE;
   const page=rows.slice(start,start+CLOSE_PAGE_SIZE);
 
+  if(dccCompactSelectionLayout()&&rows.length){
+    $("cashRequestInfo").textContent="Salesman: "+dccSalesmanHeader(rows.map(x=>x.g.salesman))+" · Count the physical USD/KHR before sending to Admin.";
+    const dates=rows.map(x=>dateOnly(x.inv.invoiceDate||x.g.saleDate)).filter(Boolean).sort();
+    const firstDate=dates[0],lastDate=dates[dates.length-1];
+    const range=firstDate?(dailyCashSummaryDate(firstDate)+(firstDate===lastDate?"":" → "+dailyCashSummaryDate(lastDate))):"Selected Sale Dates";
+    $("closeGroupRule").textContent=range+" · "+rows[0].g.locationName+" · Same salesman verified";
+  }
   $("closeSelectedCount").textContent=`${rows.length} selected`;
   $("closePageInfo").textContent=rows.length
     ? `${start+1}-${Math.min(start+CLOSE_PAGE_SIZE,rows.length)} of ${rows.length} selected invoices`
@@ -1360,8 +1374,8 @@ function renderCloseSelectedPage(){
       <td>${start+i+1}</td>
       <td><strong>${esc(inv.invoiceNo||"-")}</strong></td>
       <td class="bb-khmer-name">${esc(inv.customer||"-")}</td>
-      <td class="bb-khmer-name">${esc(g.salesman||"-")}</td>
-      <td>${esc(g.saleDate||"-")}</td>
+      <td class="bb-khmer-name bb-dcc-selected-salesman">${esc(g.salesman||"-")}</td>
+      <td>${esc(dccDisplayCollectionDate(g.saleDate))}</td>
       <td class="bb-khmer-name">${esc(g.locationName||"-")}</td>
       <td class="money">${c==="USD"?usd(inv.amountPaid):usd(0)}</td>
       <td class="money">${c==="KHR"?khr(inv.amountPaid):khr(0)}</td>
@@ -1624,7 +1638,7 @@ function openDailyCashSummary(){
     .reduce((s,x)=>s+num(x.amountPaid),0);
 
   $("dailyCashSummarySubtitle").textContent=
-    `${rows.length} selected Cash invoice${rows.length===1?"":"s"} for preview`;
+    `${rows.length} selected Cash invoice${rows.length===1?"":"s"} for preview`+(dccCompactSelectionLayout()?" · Salesman: "+dccSalesmanHeader(rows.map(inv=>inv.salesperson)):"");
 
   $("dailyCashSummaryMeta").innerHTML=`
     <div class="meta-box"><small>Selected Cash Invoices</small><strong>${rows.length}</strong></div>
@@ -1641,7 +1655,7 @@ function openDailyCashSummary(){
       <td>${esc(dailyCashSummaryDate(inv.invoiceDate||inv.saleDate))}</td>
       <td><strong>${esc(inv.invoiceNo)}</strong></td>
       <td class="bb-khmer-name">${esc(inv.customer||"-")}</td>
-      <td>${esc(inv.salesperson||"-")}</td>
+      <td class="bb-dcc-selected-salesman">${esc(inv.salesperson||"-")}</td>
       <td class="bb-khmer-name">${esc(inv.locationName||inv.locationCode||"-")}</td>
       <td>${esc(c)}</td>
       <td class="money">${c==="KHR"?khr(inv.amountPaid):usd(inv.amountPaid)}</td>
@@ -1857,10 +1871,10 @@ async function openPreview(key){
   const g=currentGroup;
 
   $("previewSubtitle").textContent=
-    `${g.saleDate} • ${g.salesman} • ${g.locationName}`;
+    `${dccDisplayCollectionDate(g.saleDate)} • ${g.salesman} • ${g.locationName}`;
 
   $("previewMeta").innerHTML=`
-    <div class="meta-box"><small>Collection Date</small><strong>${esc(g.saleDate)}</strong></div>
+    <div class="meta-box"><small>Collection Date</small><strong>${esc(dccDisplayCollectionDate(g.saleDate))}</strong></div>
     <div class="meta-box"><small>Salesman</small><strong>${esc(g.salesman)}</strong></div>
     <div class="meta-box"><small>Location Name</small><strong>${esc(g.locationName)}</strong></div>
     <div class="meta-box"><small>Invoice No</small><strong>${esc(g.invoices?.[0]?.invoiceNo||"-")}</strong></div>
