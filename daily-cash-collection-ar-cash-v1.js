@@ -4,6 +4,8 @@
 'use strict';
 const adapter=window.BBDailyCashAdapter||window.BBDailyCashMobileAdapter;
 const sourceMode=window.BBDailyCashMobileAdapter?'mobile':'desktop';
+const compactSelection=()=>document.documentElement.dataset.bbDccCompactSelection==='1';
+const displayDate=v=>compactSelection()&&typeof window.dailyCashSummaryDate==='function'?window.dailyCashSummaryDate(v):v;
 if(!adapter||typeof window.openCashRequest!=='function'||typeof window.sendCashRequest!=='function'){
  console.warn('Combined collection requires the signed-in Daily Cash workspace.');return;
 }
@@ -246,7 +248,7 @@ function renderPicker(){
   const id=String(x.invoiceId||''),sel=selected.get(id),on=!!sel;
   return '<div class="bb-ar-row"><input type="checkbox" data-action="select" data-invoice-id="'+esc(id)+'"'+(on?' checked':'')+'>'+
    '<div><strong>'+esc(x.invoiceNo)+' · '+esc(x.customer)+'</strong>'+
-   '<small>'+esc(x.invoiceDate)+' · Customer location: '+esc(x.locationName||x.locationCode)+' ('+esc(x.locationCode)+')'+
+   '<small>'+esc(displayDate(x.invoiceDate))+' · Customer location: '+esc(x.locationName||x.locationCode)+' ('+esc(x.locationCode)+')'+
    (x.saleLocationCode&&x.saleLocationCode!==x.locationCode?' · Sale source: '+esc(x.saleLocationCode):'')+
    ' · Outstanding '+fmt(x.outstanding,x.currency)+'</small></div>'+
    '<label><small>Collected '+esc(x.currency)+'</small><input data-action="amount" data-invoice-id="'+esc(id)+'" type="number" min="0.01" max="'+esc(x.outstanding)+'" step="'+(x.currency==='KHR'?'1':'.01')+
@@ -342,14 +344,22 @@ function injectArSummary(){
   $('dailyCashSummaryBody').innerHTML='';
  }
  const a=arTotals(),s=saleTotals(),t={USD:s.USD+a.USD,KHR:s.KHR+a.KHR};
- $('dailyCashSummarySubtitle').textContent='Combined salesman cash collection preview · separate Daily Cash and A/R requests';
+ const labelNames=values=>typeof window.dccSalesmanHeader==='function'?window.dccSalesmanHeader(values):[...new Set(values.map(v=>String(v||'Not recorded').trim()))].join(' / ');
+ const headerParts=['Combined cash collection preview'];
+ if(compactSelection()){
+  if(base.length)headerParts.push('Cash sales salesman: '+labelNames(base.map(r=>r.salesperson)));
+  if(!base.length)headerParts.push('Collecting salesman: not recorded');
+  headerParts.push('Old A/R original invoice salesman: '+labelNames(rows().map(r=>r.salesperson)));
+ }
+ headerParts.push('Separate Daily Cash and A/R requests');
+ $('dailyCashSummarySubtitle').textContent=compactSelection()?headerParts.join(' · '):'Combined salesman cash collection preview · separate Daily Cash and A/R requests';
  $('dailyCashSummaryMeta').innerHTML='<div class="meta-box"><small>Sales Cash</small><strong>'+fmt(s.USD,'USD')+' · '+fmt(s.KHR,'KHR')+'</strong></div>'+
   '<div class="meta-box"><small>Old A/R Cash</small><strong>'+fmt(a.USD,'USD')+' · '+fmt(a.KHR,'KHR')+'</strong></div>'+
   '<div class="meta-box"><small>Combined Cash</small><strong>'+fmt(t.USD,'USD')+' · '+fmt(t.KHR,'KHR')+'</strong></div>'+
   '<div class="meta-box"><small>Review</small><strong>2 separate request queues</strong></div>';
  $('dailyCashSummaryBody').insertAdjacentHTML('beforeend',rows().map(r=>
-  '<tr><td>'+esc(r.invoiceDate)+'</td><td><strong>'+esc(r.invoiceNo)+' (Old A/R)</strong></td>'+
-  '<td>'+esc(r.customer)+'</td><td>'+esc(r.salesperson||'-')+'</td>'+
+  '<tr><td>'+esc(displayDate(r.invoiceDate))+'</td><td><strong>'+esc(r.invoiceNo)+' (Old A/R)</strong></td>'+
+  '<td>'+esc(r.customer)+'</td><td class="bb-dcc-selected-salesman">'+esc(r.salesperson||'-')+'</td>'+
   '<td>'+esc(r.locationName||r.locationCode)+'</td><td>'+esc(r.currency)+'</td>'+
   '<td class="money">'+fmt(r.amount,r.currency)+'</td>'+
   '<td><span class="status-pill">To Pending Receivable</span></td><td>Admin A/R Review</td></tr>'
