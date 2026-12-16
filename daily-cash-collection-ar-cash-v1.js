@@ -298,7 +298,7 @@ async function submit(withSales){
   if(signature!==pendingSignature){pendingSignature=signature;pendingToken=crypto.randomUUID();}
   const activeButton=ids.length?$('sendCashRequestBtn'):$('bbArRequestOnly');
   sending=true;if(activeButton){activeButton.disabled=true;activeButton.textContent='Submitting both request types…';}
-  const d=await adapter.rpc('bb_dcc_combined_cash_request_v1',
+  const d=await adapter.rpc(sourceMode==='desktop'&&window.BBClosingReceiptV1?'bb_dcc_combined_receipt_submit_v2':'bb_dcc_combined_cash_request_v1',
    {p_payload:{requestId:pendingToken,sourceMode,sales:salePayload,arEntries}});
   if(!d?.success)throw Error(d?.message||'Combined request was not confirmed');
   if(ids.length&&d.sales){
@@ -311,12 +311,13 @@ async function submit(withSales){
    selectedGroups.clear();
    window.closeCashRequest();
    window.buildGroups();
-   await window.loadRequestState();
+   try{await window.loadRequestState();}catch(error){console.warn('Request submitted; refresh state later',error);}
   }
   selected.clear();pendingToken='';pendingSignature='';fetched=false;available=[];
   viewTotals();
   const arIds=(d.receivables||[]).map(r=>r.requestId).join(', ');
-  alert('Daily Cash Collection request submitted.\n'+
+  if(sourceMode==='desktop'&&window.BBClosingReceiptV1)window.BBClosingReceiptV1.showSubmitted(d.sales?.closeId||'CC-'+d.requestId);
+  else alert('Daily Cash Collection request submitted.\n'+
    (d.sales?'Daily Cash → Pending Daily Cash: '+d.sales.closeId+'\n':'')+
    (arIds?'Receivable → Pending Receivable: '+arIds+'\n':'')+
    '\nThe existing Admin approval and cash clearing flows are unchanged.');
