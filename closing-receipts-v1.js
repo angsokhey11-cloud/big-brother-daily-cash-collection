@@ -21,7 +21,7 @@ function openDialog(){
  if(!d.open)d.showModal();
  return true;
 }
-function close(){epoch++;owner='';selected=null;rows=[];busy=false;clearTimeout(searchTimer);$('bbReceiptBody').replaceChildren();$('bbReceiptDialog').close()}
+function close(){document.body.classList.remove('bb-receipt-print');epoch++;owner='';selected=null;rows=[];busy=false;clearTimeout(searchTimer);$('bbReceiptBody').replaceChildren();$('bbReceiptDialog').close()}
 function renderList(){
  const body=$('bbReceiptBody');body.innerHTML='<div class="bb-receipt-table"><table><thead><tr><th>Receipt / Date</th><th>Salesman / Location</th><th>USD</th><th>KHR</th><th>Approval status</th><th>Action</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td><strong>'+esc(r.receiptId)+'</strong><small>'+esc(dt(r.submittedAt))+'</small></td><td>'+esc(r.salesman)+'<small>'+esc(r.location)+'</small></td><td>'+money(r.totalUSD,'USD')+'</td><td>'+money(r.totalKHR,'KHR')+'</td><td>'+esc(status(r))+'</td><td><button type="button" data-receipt-index="'+i+'">View</button></td></tr>').join('')+'</tbody></table></div>';
  if(!rows.length&&!busy)body.insertAdjacentHTML('beforeend','<p>No closing receipts found.</p>');
@@ -104,7 +104,7 @@ function boot(){
  $('bbReceiptClose').onclick=close;$('bbReceiptBack').onclick=()=>list(true);$('bbReceiptRefresh').onclick=()=>mode==='detail'?detail(receiptId):list(true);$('bbReceiptMore').onclick=()=>list(false);
  $('bbReceiptSearch').oninput=()=>{clearTimeout(searchTimer);epoch++;searchTimer=setTimeout(()=>list(true),220)};
  $('bbReceiptBody').onclick=e=>{const b=e.target.closest('button[data-receipt-index]');if(b&&valid()){const r=rows[Number(b.dataset.receiptIndex)];if(r)void detail(r.receiptId)}};
- $('bbReceiptPrint').onclick=()=>{if(!valid()||!selected)return;document.body.classList.add('bb-receipt-print');try{window.print()}finally{document.body.classList.remove('bb-receipt-print')}};
+ $('bbReceiptPrint').onclick=()=>{if(!valid()||!selected)return;document.body.classList.add('bb-receipt-print');const clean=()=>document.body.classList.remove('bb-receipt-print');window.addEventListener('afterprint',clean,{once:true});try{window.print()}catch(e){clean();notice(String(e?.message||e))}};
  $('bbReceiptShare').onclick=share;
  d.addEventListener('cancel',e=>{e.preventDefault();close()});window.addEventListener('storage',()=>{if(d.open&&!valid())close()});
  window.BBClosingReceiptV1={showSubmitted:id=>{void detail(String(id||''),true)}};
