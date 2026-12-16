@@ -311,7 +311,6 @@ async function submit(withSales){
    selectedGroups.clear();
    window.closeCashRequest();
    window.buildGroups();
-   try{await window.loadRequestState();}catch(error){console.warn('Request submitted; refresh state later',error);}
   }
   selected.clear();pendingToken='';pendingSignature='';fetched=false;available=[];
   viewTotals();
@@ -321,6 +320,7 @@ async function submit(withSales){
    (d.sales?'Daily Cash → Pending Daily Cash: '+d.sales.closeId+'\n':'')+
    (arIds?'Receivable → Pending Receivable: '+arIds+'\n':'')+
    '\nThe existing Admin approval and cash clearing flows are unchanged.');
+  if(ids.length&&d.sales){try{await window.loadRequestState();}catch(error){console.warn('Request submitted; refresh state later',error);}}
  }catch(e){
   const msg=e?.message||String(e);
   if($('cashRequestOverlay')&&!$('cashRequestOverlay').classList.contains('hidden')){
