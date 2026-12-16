@@ -10,9 +10,10 @@
 <script>
 (async function(){
   try{
-    const response=await fetch('legacy-google-v4.7.html?v=20261217-closing-receipt1',{cache:'no-store'});
+    const response=await fetch('legacy-google-v4.7.html?v=20261217-date-salesman5',{cache:'no-store'});
     if(!response.ok)throw new Error('Could not load Daily Cash source.');
     let html=await response.text();
+    html=html.replace('<html lang="en">','<html lang="en" data-bb-dcc-compact-selection="1">');
     // Desktop/PWA presentation only. Keep shared mobile source and its live
     // calculation targets intact; the combined A/R panel owns visible totals.
     html=html.replace('<div class="cards">','<div class="cards" hidden style="display:none!important">');
@@ -21,7 +22,7 @@
     if(!summaryToolbar)throw Error('Daily Cash action toolbar marker missing.');
     html=html.replace(summaryToolbar[0],'');
     html=html.replace('<div class="requestbar">','<div class="requestbar bb-dcc-compact-actions">'+summaryToolbar[1]);
-    const compactStyle='<style>.bb-dcc-compact-actions{justify-content:flex-end;gap:8px;margin:0!important;padding:9px 14px!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:#fff!important}.bb-dcc-compact-actions .btn{width:auto;min-height:36px;white-space:normal}.bb-dcc-compact-actions #dailyCashSummaryBtn{margin-right:auto}.bb-dcc-compact-actions #bbClosingReceiptsBtn{order:-1}.bb-dcc-compact-actions #batchRequestBtn{min-width:130px}.bb-dcc-compact-actions .sum[hidden],.cards[hidden]{display:none!important}#bbArMainPanel{margin:8px 10px!important}.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr) auto auto}.topbar{margin-bottom:10px}@media(max-width:900px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.bb-dcc-compact-actions #dailyCashSummaryBtn{margin-right:0}}@media(max-width:560px){.filters{grid-template-columns:minmax(0,1fr)}.bb-dcc-compact-actions .btn{flex:1 1 42%;min-width:0!important}.bb-dcc-compact-actions{justify-content:stretch;padding:8px!important}}</style>';
+    const compactStyle='<style>html[data-bb-dcc-compact-selection="1"] .bb-dcc-selected-salesman{display:none!important}html[data-bb-dcc-compact-selection="1"] #dailyCashSummaryOverlay .preview-table{min-width:780px!important}html[data-bb-dcc-compact-selection="1"] #cashRequestOverlay .close-list-wrap table{min-width:960px}html[data-bb-dcc-compact-selection="1"] #cashRequestInfo,html[data-bb-dcc-compact-selection="1"] #dailyCashSummarySubtitle{font-weight:600;overflow-wrap:anywhere}.bb-dcc-compact-actions{justify-content:flex-end;gap:8px;margin:0!important;padding:9px 14px!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:#fff!important}.bb-dcc-compact-actions .btn{width:auto;min-height:36px;white-space:normal}.bb-dcc-compact-actions #dailyCashSummaryBtn{margin-right:auto}.bb-dcc-compact-actions #bbClosingReceiptsBtn{order:-1}.bb-dcc-compact-actions #batchRequestBtn{min-width:130px}.bb-dcc-compact-actions .sum[hidden],.cards[hidden]{display:none!important}#bbArMainPanel{margin:8px 10px!important}.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr) auto auto}.topbar{margin-bottom:10px}@media(max-width:900px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.bb-dcc-compact-actions #dailyCashSummaryBtn{margin-right:0}}@media(max-width:560px){.filters{grid-template-columns:minmax(0,1fr)}.bb-dcc-compact-actions .btn{flex:1 1 42%;min-width:0!important}.bb-dcc-compact-actions{justify-content:stretch;padding:8px!important}}</style>';
     html=html.replace('</head>',compactStyle+'</head>');
 
 
@@ -40,7 +41,7 @@
     html=html.replace('</body>','<scr'+'ipt src="admin-salesman-refund-overview-v1.js?v=20261217-compact-cash4"></scr'+'ipt></body>');
     html=html.replace('</body>','<scr'+'ipt src="admin-close-salesman-refunds-v1.js?v=20261101-admin-deduct3"></scr'+'ipt></body>');
     // Shared sales + old A/R cash selection; load after existing refunds/close integrations.
-    html=html.replace('</body>','<scr'+'ipt src="daily-cash-collection-ar-cash-v1.js?v=20261217-closing-receipt1"></scr'+'ipt></body>');
+    html=html.replace('</body>','<scr'+'ipt src="daily-cash-collection-ar-cash-v1.js?v=20261217-date-salesman5"></scr'+'ipt></body>');
     html=html.replace('</body>','<scr'+'ipt src="closing-receipts-v1.js?v=20261217-landscape3"></scr'+'ipt></body>');
     document.open();document.write(html);document.close();
   }catch(error){
