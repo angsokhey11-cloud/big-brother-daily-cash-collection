@@ -1560,6 +1560,7 @@ async function sendCashRequest(){
       closingRate:requestPayload.closingRate
     });
 
+    if(!d?.success||!(d.closeId||d.requestId))throw Error('Closing submission not confirmed');
     // Keep submitted invoices visible as PENDING until Admin approves.
     invoiceIds.forEach(id=>{
       invoiceStates[id]={
