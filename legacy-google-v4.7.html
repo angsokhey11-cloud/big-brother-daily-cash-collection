@@ -1577,15 +1577,10 @@ async function sendCashRequest(){
     closeCashRequest();
     buildGroups();
 
-    // Then confirm authoritative state from backend.
-    await loadRequestState();
-
-    alert(
-      `Daily Cash Close sent successfully.\n`+
-      `Close ID: ${d.closeId}\n`+
-      `Invoices: ${d.invoiceCount}\n`+
-      `Status: Pending Admin Review`
-    );
+    // Receipt is available as soon as submission is committed, not after approval.
+    if(window.BBClosingReceiptV1)window.BBClosingReceiptV1.showSubmitted(d.closeId||d.requestId);
+    else alert('Daily Cash Close sent successfully. Close ID: '+(d.closeId||d.requestId)+' · Pending Admin Review');
+    try{await loadRequestState();}catch(error){console.warn('Request submitted; refresh state later',error);}
   }catch(e){
     $("cashRequestError").textContent=e.message||"Could not send Daily Cash Close.";
     $("cashRequestError").classList.add("show");
