@@ -1,0 +1,88 @@
+{
+  "status": "TESTED_CANDIDATE_NOT_APPROVED_FOR_PRODUCTION",
+  "testProject": "qdhdereppmhtjmeatsxz",
+  "migrationOrder": [
+    {
+      "path": "development/salesman-cash-deductions-candidate.sql",
+      "gitBlob": "295543d9765e6f151a4ca8c06f2910791550a10d"
+    },
+    {
+      "path": "development/customer-balance-refund-candidate.sql",
+      "gitBlob": "c468cac6e99080214ca3f0ce4849bebaa11f69a4"
+    },
+    {
+      "path": "development/customer-balance-refund-close-candidate.sql",
+      "gitBlob": "22dbbcee635fcc257ce8eaae437c6e7ae060160e"
+    },
+    {
+      "path": "development/customer-balance-refund-context.sql",
+      "gitBlob": "c65e8c46fc9e2394fe2c04c7b251db7567fd0cb5"
+    },
+    {
+      "path": "development/scoped-invoice-refund-availability.sql",
+      "gitBlob": "72c723392b9951f5c144c9cefa66c0c52529e4a5"
+    },
+    {
+      "path": "development/admin-cash-deduction-review.sql",
+      "gitBlob": "095b04befd87e1abc69c740701d491c05a649ac7"
+    },
+    {
+      "path": "development/customer-balance-consolidation.sql",
+      "gitBlob": "79fc2d7d18692b14cfaa3bc116341a73d9856358"
+    },
+    {
+      "path": "development/customer-balance-bank-assistant-list.sql",
+      "gitBlob": "1a1dbadd4666db6421fc3aaa0630295d3290210e"
+    },
+    {
+      "path": "development/customer-balance-consolidated-ar-payment.sql",
+      "gitBlob": "91b40fde18360e1bce87f09bdba727e235e299e0"
+    },
+    {
+      "path": "development/mobile-cash-deductions.sql",
+      "gitBlob": "665105d0dc472ec9960113b805e214b0922dc353"
+    },
+    {
+      "path": "development/salesman-deductions-integrity-guards.sql",
+      "gitBlob": "9bf69c14993bfdbccc0faae8d22e70d07f7277d3"
+    },
+    {
+      "path": "development/mobile-closing-receipt-access.sql",
+      "gitBlob": "913b146fe66eec7b9dae4c6274e096d2f27bc1ba"
+    },
+    {
+      "path": "development/mobile-combined-receipt-submit.sql",
+      "gitBlob": "a0c4550f1593568d8207b3c5200f0d574639dfe5"
+    }
+  ],
+  "verification": {
+    "migrationReplay": "PASS: all 13 files in one rollback-only transaction on reconstructed test schema, original 7 refund records restored",
+    "functionBodies": "32/32 exact matches against test database",
+    "privateTableAccess": "7/7 RLS enabled and no anon/authenticated direct CRUD",
+    "desktopMobileCashPanelChromium": {
+      "status": "PASS",
+      "runId": 50503572534,
+      "scope": "real legacy close HTML and shared deduction script, mocked RPCs"
+    },
+    "livePreflight": {
+      "consolidation_not_live": true,
+      "refund_not_live": true,
+      "expense_not_live": true
+    }
+  },
+  "limits": [
+    "Test branch is a reconstructed partial schema because historical migrations failed on fresh branch.",
+    "Browser smoke tests use mocked RPCs, not authenticated production-like end-to-end journeys.",
+    "No complete authorized reversal workflow for the new financial records.",
+    "Do not run against live before explicit release review, fresh backup, and review of any newly changed base functions.",
+    "After new financial records exist, do not drop these tables or reverse schema blindly; use audited forward correction."
+  ],
+  "releaseOrder": [
+    "Confirm rollback-safe database backup and refresh baseline drift check.",
+    "Run ordered SQL migration bundle in one controlled transaction with no intermediate application access.",
+    "Verify database constraints and authorization before exposing new UI.",
+    "Publish matching A/R, Expenses, Daily Cash Collection and Admin Work assets together; test PWA before native delivery.",
+    "Build and verify Windows and Android packages separately.",
+    "Delete test branch after acceptance and approval to stop billing."
+  ]
+}
