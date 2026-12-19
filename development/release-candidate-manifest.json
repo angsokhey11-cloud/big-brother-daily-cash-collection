@@ -53,6 +53,10 @@
     {
       "path": "development/mobile-combined-receipt-submit.sql",
       "gitBlob": "a0c4550f1593568d8207b3c5200f0d574639dfe5"
+    },
+    {
+      "path": "development/unsettled-customer-refund-correction.sql",
+      "gitBlob": "dcc58c8eb54cdc480dd5526c73f5f90aae2d37da"
     }
   ],
   "verification": {
@@ -74,12 +78,29 @@
       "runId": 50503878049,
       "scope": "Actual Bank Assistant JS and DOM; mocked RPCs; admin desktop, staff mobile, consolidated invoice selections and same-request refund recovery"
     },
-    "existingBankAssistantLedger": "PASS"
+    "existingBankAssistantLedger": "PASS",
+    "unsettledRefundCorrection": {
+      "status": "PASS",
+      "refundId": "CBR-000016",
+      "restoredAmountUSD": 12,
+      "originalSourceAmountsUSD": [
+        5,
+        7
+      ],
+      "auditRows": 1,
+      "preservedAllocationRows": 2,
+      "duplicateRetry": "PASS",
+      "unauthorizedStaff": "BLOCKED",
+      "settledRefund": "BLOCKED",
+      "cashRestorationNotConfirmed": "BLOCKED",
+      "cashVaultExpensePaymentCountsUnchanged": true,
+      "incrementalRollbackReplay": "PASS"
+    }
   },
   "limits": [
     "Test branch is a reconstructed partial schema because historical migrations failed on fresh branch.",
     "Browser smoke tests use mocked RPCs, not authenticated production-like end-to-end journeys.",
-    "No complete authorized reversal workflow for the new financial records.",
+    "Unsettled refund corrections supported; approved cash-close, settled expense and approved consolidated A/R reversal workflows remain blocked pending separate authorized correction design.",
     "Do not run against live before explicit release review, fresh backup, and review of any newly changed base functions.",
     "After new financial records exist, do not drop these tables or reverse schema blindly; use audited forward correction."
   ],
