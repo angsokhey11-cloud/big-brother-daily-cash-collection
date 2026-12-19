@@ -94,7 +94,12 @@
       "settledRefund": "BLOCKED",
       "cashRestorationNotConfirmed": "BLOCKED",
       "cashVaultExpensePaymentCountsUnchanged": true,
-      "incrementalRollbackReplay": "PASS"
+      "incrementalRollbackReplay": "PASS",
+      "browserRegression": {
+        "status": "PASS",
+        "runId": 50504781649,
+        "scope": "mocked refund history and correction with confirmation and permission checks; existing Bank Assistant scenarios also passed"
+      }
     }
   },
   "limits": [
