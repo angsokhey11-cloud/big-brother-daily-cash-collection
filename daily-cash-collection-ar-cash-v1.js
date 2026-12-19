@@ -90,7 +90,7 @@ function updateClosePanel(){
  const saleExpected=typeof window.expectedCloseUSD==='function'
    ?amount(window.expectedCloseUSD()):0;
  panel.innerHTML='<strong>One physical cash handover · Sales + Old A/R</strong>'+
-  '<div class="bb-ar-small">Cash Sales expected (after refunds): '+fmt(saleExpected,'USD')+
+  '<div class="bb-ar-small">Cash Sales expected (after deductions): '+fmt(saleExpected,'USD')+
   '<br>Old A/R expected: '+fmt(split.ar.USD,'USD')+' / '+fmt(split.ar.KHR,'KHR')+
   '<br>Physical cash counted in Actual fields: '+fmt(split.total.USD,'USD')+' / '+fmt(split.total.KHR,'KHR')+
   '<br>Reserved for old A/R: '+fmt(split.ar.USD,'USD')+' / '+fmt(split.ar.KHR,'KHR')+
@@ -277,7 +277,7 @@ async function submit(withSales){
    if(allocation.shortUSD||allocation.shortKHR)
      throw Error('Counted cash must cover the old A/R amount in the SAME currency as its invoices. Enter ALL collected Sales + A/R cash in the Actual USD/KHR fields.');
    if(!calc?.matched)
-     throw Error('Total physical cash must match Sales Cash (after refunds) + Old A/R. Check counted USD/KHR and closing rate.');
+     throw Error('Total physical cash must match Sales Cash (after deductions) + Old A/R. Check counted USD/KHR and closing rate.');
    const rate=amount($('closingRate')?.value);
    const remainderEquivalent=allocation.remainingUSD+
      (allocation.remainingKHR>0&&rate>0?allocation.remainingKHR/rate:0);
@@ -293,6 +293,7 @@ async function submit(withSales){
    actualCashUSD:Math.max(0,allocation.remainingUSD),actualCashKHR:Math.max(0,allocation.remainingKHR),
    closingRate:amount($('closingRate')?.value),
    refundIds:[...document.querySelectorAll('#bbRefundChoices input:checked')].map(x=>x.value),
+   expenseIds:[...document.querySelectorAll('#bbExpenseChoices input:checked')].map(x=>x.value),
    note:String($('cashRequestNote')?.value||'').trim()
   }:{invoiceIds:[]};
   const arEntries=rows().map(r=>({invoiceId:r.invoiceId,amount:r.amount}));
