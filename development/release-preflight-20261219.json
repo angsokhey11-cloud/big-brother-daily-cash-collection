@@ -1,0 +1,92 @@
+{
+  "checkedOn": "2026-12-19",
+  "migrationFiles": 14,
+  "migrationBlobMismatches": [],
+  "functionBodiesVerified": 34,
+  "functionBodyMismatches": [],
+  "existingLiveFunctionSignaturesChecked": 15,
+  "signatureDiff": [],
+  "privateTables": [
+    {
+      "relname": "bb_ar_consolidated_request_sources",
+      "relrowsecurity": true,
+      "anon_access": false,
+      "staff_access": false
+    },
+    {
+      "relname": "bb_customer_balance_group_sources",
+      "relrowsecurity": true,
+      "anon_access": false,
+      "staff_access": false
+    },
+    {
+      "relname": "bb_customer_balance_groups",
+      "relrowsecurity": true,
+      "anon_access": false,
+      "staff_access": false
+    },
+    {
+      "relname": "bb_customer_balance_refund_close_snapshots",
+      "relrowsecurity": true,
+      "anon_access": false,
+      "staff_access": false
+    },
+    {
+      "relname": "bb_customer_balance_refund_reversals",
+      "relrowsecurity": true,
+      "anon_access": false,
+      "staff_access": false
+    },
+    {
+      "relname": "bb_customer_balance_refunds",
+      "relrowsecurity": true,
+      "anon_access": false,
+      "staff_access": false
+    },
+    {
+      "relname": "bb_salesman_expense_close_snapshots",
+      "relrowsecurity": true,
+      "anon_access": false,
+      "staff_access": false
+    },
+    {
+      "relname": "bb_salesman_expense_deductions",
+      "relrowsecurity": true,
+      "anon_access": false,
+      "staff_access": false
+    }
+  ],
+  "repos": [
+    {
+      "name": "big-brother-daily-cash-collection",
+      "base": "cbd2cbbf65bc01ea2b69109d742a9c747f8c8a6e",
+      "ahead": 39,
+      "behind": 0
+    },
+    {
+      "name": "big-brother-ar",
+      "base": "02cc27a81cda8396556f46ba78e9f42ae38472bb",
+      "ahead": 23,
+      "behind": 0
+    },
+    {
+      "name": "big-brother-expenses",
+      "base": "d5fef9584826c2905830e4cd6d440fd95833997d",
+      "ahead": 4,
+      "behind": 0
+    },
+    {
+      "name": "big-brother-admin-work",
+      "base": "892182fc3cd9b57c4bb8e444561d47981a7d37ea",
+      "ahead": 4,
+      "behind": 0
+    }
+  ],
+  "authenticatedTest": {
+    "status": "BLOCKED_NOT_RUN",
+    "runId": 50511347994,
+    "reason": "Missing isolated GitHub Actions credentials; test execution skipped."
+  },
+  "backupVerified": false,
+  "releaseApproved": false
+}
