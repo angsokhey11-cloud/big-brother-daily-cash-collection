@@ -66,8 +66,10 @@ window.openCashRequest=function(...args){
  const loc=String(first.locationCode||''),staff=String(first.salespersonStaffId||'');
  if(!loc||!staff){for(const id of ['bbRefundChoices','bbExpenseChoices','bbCustomerRefundChoices'])$(id).textContent='Missing salesman or location.';changed();return result;}
  const current=()=>token===generation&&!$('cashRequestOverlay')?.classList.contains('hidden');
- const adapter=window.BBDailyCashAdapter;
- Promise.all([adapter.rpc('bb_salesman_invoice_refunds_for_close_v1',{p_salesman:staff,p_location:loc}),adapter.rpc('bb_salesman_expense_available_v1',{p_salesman:staff,p_location:loc}),adapter.rpc('bb_customer_balance_refund_available_v1',{p_salesman:staff,p_location:loc})]).then(([r,e,c])=>{
+ const lookup={p_salesman:staff,p_location:loc};
+ const mobile=window.BBDailyCashMobileAdapter,adapter=mobile||window.BBDailyCashAdapter;
+ const request=mobile?adapter.rpc('bb_salesman_mobile_deductions_available_v1',lookup).then(x=>[x.invoiceRefunds,x.expenses,x.customerRefunds]):Promise.all([adapter.rpc('bb_salesman_invoice_refunds_for_close_v1',lookup),adapter.rpc('bb_salesman_expense_available_v1',lookup),adapter.rpc('bb_customer_balance_refund_available_v1',lookup)]);
+ request.then(([r,e,c])=>{
   if(!current())return;
   refunds=Array.isArray(r)?r:[];expenses=Array.isArray(e)?e:[];customerRefunds=Array.isArray(c)?c:[];
   renderChoices('bbRefundChoices',refunds,'refundId',x=>x.refundId+' · '+x.invoiceNo+' · -'+usd(Number(x.amountUSD)),'No eligible invoice refunds.');
