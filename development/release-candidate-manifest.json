@@ -68,7 +68,13 @@
       "consolidation_not_live": true,
       "refund_not_live": true,
       "expense_not_live": true
-    }
+    },
+    "bankAssistantChromium": {
+      "status": "PASS",
+      "runId": 50503878049,
+      "scope": "Actual Bank Assistant JS and DOM; mocked RPCs; admin desktop, staff mobile, consolidated invoice selections and same-request refund recovery"
+    },
+    "existingBankAssistantLedger": "PASS"
   },
   "limits": [
     "Test branch is a reconstructed partial schema because historical migrations failed on fresh branch.",
