@@ -1,0 +1,22 @@
+name: Cash deduction browser tests
+on:
+  push:
+    branches: [salesman-cash-deductions-dev]
+    paths:
+      - 'tests/cash-deduction-browser.cjs'
+      - '.github/workflows/cash-deduction-browser-test.yml'
+      - 'admin-close-salesman-refunds-v1.js'
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/cash-deduction-browser.cjs
