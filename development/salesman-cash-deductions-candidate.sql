@@ -48,32 +48,7 @@ begin
     if not public.bb_has_location_access(v_location) then raise exception 'Expense location access denied'; end if;
     if not exists(select 1 from public.locations l where l.location_code=v_location and l.active and l.salesperson_staff_id=v_staff) then raise exception 'Select the current salesman assigned to this location';end if;
     if coalesce(p_payload->>'expenseDate','')='' or (p_payload->>'expenseDate')::date>(now() at time zone 'Asia/Phnom_Penh')::date then raise exception 'Valid nonfuture expense date required';end if;
-    if coalesce(p_payload->>'requestId','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-  v_expense:=v_result->'expense';
-
-  if upper(trim(coalesce(p_payload->>'paymentStatus','PAID')))='PAID'
-     and lower(trim(coalesce(v_expense->>'paymentMethod','')))='cash' then
-    v_daily_cash_entry_id:=public.bb_daily_cash_spend_internal(
-      coalesce(v_expense->>'currency','USD'),
-      coalesce((v_expense->>'amount')::numeric,0),
-      coalesce((v_expense->>'exchangeRate')::numeric,1),
-      'EXPENSE',
-      coalesce(v_expense->>'expenseId',''),
-      coalesce(v_expense->>'expenseId',''),
-      null,
-      null,
-      'Cash expense: '||coalesce(v_expense->>'description','')
-    );
-
-    v_result:=v_result||jsonb_build_object(
-      'dailyCashEntryId',v_daily_cash_entry_id
-    );
-  end if;
-
-  return v_result;
-end;
-$function$
- then raise exception 'Unique expense request ID required';end if;
+    if coalesce(p_payload->>'requestId','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then raise exception 'Unique expense request ID required';end if;
     v_request:=(p_payload->>'requestId')::uuid;
     perform pg_advisory_xact_lock(hashtext('BB_SALESMAN_EXPENSE:'||v_request::text));
     select * into v_existing from private.bb_salesman_expense_deductions where request_id=v_request;
