@@ -268,6 +268,7 @@ async function submit(withSales){
   validateList();
   const invoices=withSales&&typeof window.selectedCloseInvoices==='function'?window.selectedCloseInvoices():[];
   const ids=[...new Set(invoices.map(x=>String(x.invoiceId||'').trim()).filter(Boolean))];
+  if(withSales&&window.BBCashDeductionsReady&&!window.BBCashDeductionsReady())throw Error('Cash deduction lists are not ready. Reopen the cash close.');
   if(withSales&&!ids.length)throw Error('Select Cash Sale invoices before sending the combined request.');
   if(ids.length&&$('closeMethod')?.value!=='Hand Cash to Accountant')
    throw Error('Mixed Daily Cash + A/R must use Hand Cash to Accountant. Bank deposits use the existing separate workflow.');
@@ -294,6 +295,7 @@ async function submit(withSales){
    closingRate:amount($('closingRate')?.value),
    refundIds:[...document.querySelectorAll('#bbRefundChoices input:checked')].map(x=>x.value),
    expenseIds:[...document.querySelectorAll('#bbExpenseChoices input:checked')].map(x=>x.value),
+   customerRefundIds:[...document.querySelectorAll('#bbCustomerRefundChoices input:checked')].map(x=>x.value),
    note:String($('cashRequestNote')?.value||'').trim()
   }:{invoiceIds:[]};
   const arEntries=rows().map(r=>({invoiceId:r.invoiceId,amount:r.amount}));
