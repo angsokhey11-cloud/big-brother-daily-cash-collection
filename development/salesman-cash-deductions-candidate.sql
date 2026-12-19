@@ -15,6 +15,15 @@ alter table private.bb_salesman_expense_deductions enable row level security;
 revoke all on private.bb_salesman_expense_deductions from public,anon,authenticated;
 create index bb_salesman_expense_available_idx on private.bb_salesman_expense_deductions(salesman_staff_id,location_code,expense_date) where status='AVAILABLE';
 create index bb_salesman_expense_close_idx on private.bb_salesman_expense_deductions(close_id) where close_id is not null;
+create table private.bb_salesman_expense_close_snapshots (
+ close_id text not null references public.daily_cash_closes(close_id) on delete restrict,
+ expense_id text not null references public.expenses(expense_id) on delete restrict,
+ description text not null,expense_date date not null,currency text not null check(currency in ('USD','KHR')),
+ amount numeric not null check(amount>0),created_at timestamptz not null default now(),
+ primary key(close_id,expense_id)
+);
+alter table private.bb_salesman_expense_close_snapshots enable row level security;
+revoke all on private.bb_salesman_expense_close_snapshots from public,anon,authenticated;
 alter table public.daily_cash_closes add column salesman_expense_deduction_usd numeric not null default 0 check(salesman_expense_deduction_usd>=0),
  add column salesman_expense_cash_usd numeric not null default 0 check(salesman_expense_cash_usd>=0),
  add column salesman_expense_cash_khr numeric not null default 0 check(salesman_expense_cash_khr>=0);
@@ -347,6 +356,8 @@ begin
     update private.bb_salesman_expense_deductions set status='CLAIMED',close_id=v_close_id,updated_at=now()
       where expense_id=any(v_expense_ids) and status='AVAILABLE';
     if (select count(*) from private.bb_salesman_expense_deductions where close_id=v_close_id and status='CLAIMED')<>cardinality(v_expense_ids) then raise exception 'Expense claim failed';end if;
+    insert into private.bb_salesman_expense_close_snapshots(close_id,expense_id,description,expense_date,currency,amount)
+    select v_close_id,d.expense_id,d.description,d.expense_date,d.currency,d.amount from private.bb_salesman_expense_deductions d where d.close_id=v_close_id and d.status='CLAIMED';
     update public.daily_cash_closes set salesman_expense_deduction_usd=v_expense_equiv,salesman_expense_cash_usd=v_expense_usd,salesman_expense_cash_khr=v_expense_khr where close_id=v_close_id;
   end if;
   return jsonb_build_object(
@@ -411,7 +422,7 @@ create or replace function public.bb_salesman_expense_close_details_v1(p_close_i
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  if auth.uid() is null or not public.bb_is_active_user() or not (public.bb_has_module_access('daily_cash_collection','view') or public.bb_has_module_access('admin_work','approve')) or not exists(select 1 from public.daily_cash_closes c where c.close_id=p_close_id and (c.requested_by_user_id=auth.uid() or public.bb_is_admin())) then raise exception 'Receipt access denied';end if;
- return coalesce((select jsonb_agg(jsonb_build_object('expenseId',d.expense_id,'description',d.description,'date',d.expense_date,'currency',d.currency,'amount',d.amount,'status',d.status) order by d.expense_date,d.expense_id) from private.bb_salesman_expense_deductions d where d.close_id=p_close_id),'[]'::jsonb);
+ return coalesce((select jsonb_agg(jsonb_build_object('expenseId',d.expense_id,'description',d.description,'date',d.expense_date,'currency',d.currency,'amount',d.amount,'status',c.status) order by d.expense_date,d.expense_id) from private.bb_salesman_expense_close_snapshots d join public.daily_cash_closes c on c.close_id=d.close_id where d.close_id=p_close_id),'[]'::jsonb);
 end;$$;
 revoke all on function public.bb_salesman_expense_close_details_v1(text) from public,anon;
 grant execute on function public.bb_salesman_expense_close_details_v1(text) to authenticated;
