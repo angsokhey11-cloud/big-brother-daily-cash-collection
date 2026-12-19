@@ -57,6 +57,10 @@ function deductionTable(rows){
  if(!Array.isArray(rows)||!rows.length)return '';
  return '<h3>Expenses paid from collected cash <span>('+rows.length+')</span></h3><div class="bb-receipt-table bb-receipt-lines"><table><thead><tr><th>Expense ID</th><th>Description</th><th>Date</th><th class="bb-receipt-money">Deduction</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.expenseId)+'</td><td>'+esc(x.description)+'</td><td>'+esc(day(x.date))+'</td><td class="bb-receipt-money">−'+money(x.amount,x.currency)+'</td></tr>').join('')+'</tbody></table></div>';
 }
+function customerRefundTable(rows){
+ if(!Array.isArray(rows)||!rows.length)return '';
+ return '<h3>Customer balance refunds <span>('+rows.length+')</span></h3><div class="bb-receipt-table bb-receipt-lines"><table><thead><tr><th>Refund ID</th><th>Customer / Source Receipts</th><th>Date</th><th class="bb-receipt-money">Deduction</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.refundId)+'</td><td>'+esc(x.customer)+'<small>'+esc((x.sources||[]).map(y=>y.transactionId+' · '+money(y.amount,x.currency)).join(' / '))+'</small></td><td>'+esc(day(x.date))+'</td><td class="bb-receipt-money">−'+money(x.amount,x.currency)+'</td></tr>').join('')+'</tbody></table></div>';
+}
 function renderReceipt(r){
  const meta=[['Receipt No.',r.receiptId],['Submitted',dt(r.submittedAt)],['Salesman',r.salesman],['Location',r.location],['Submitted by',r.submittedBy],['Method',r.method],['Approval status',status(r)]];
  $('bbReceiptBody').innerHTML='<article id="bbReceiptPaper"><header><div><h1>BIG BROTHER</h1><p>Sales &amp; Accounting System</p></div><h2>CASH COLLECTION CLOSING RECEIPT</h2></header>'+
@@ -66,7 +70,7 @@ function renderReceipt(r){
  (Number(r.refundUSD)>0?'<span>Salesman refund deduction: '+money(r.refundUSD,'USD')+'</span>':'')+
  (Number(r.closingRate)>0?'<span>Closing rate: '+esc(r.closingRate)+' KHR / USD</span>':'')+
  (r.method==='Deposit to Company Bank'?'<span>Bank deposit: '+money(r.bankDepositUSD,'USD')+' (not a cash handover)</span>':'')+'</div></section></div>'+
- lineTable('Cash sales invoices',r.salesLines)+lineTable('Old A/R cash collection',r.arLines)+deductionTable(r.expenseLines)+
+ lineTable('Cash sales invoices',r.salesLines)+lineTable('Old A/R cash collection',r.arLines)+customerRefundTable(r.customerRefundLines)+deductionTable(r.expenseLines)+
  (r.cashCounted?'':'<p class="bb-receipt-note">A/R-only submission records requested amounts in invoice currencies. A separate physical cash count and collecting salesman were not recorded by that workflow.</p>')+
  '<p class="bb-receipt-note">Receipt confirms submission, not Admin approval. Invoice line amounts use original transaction currencies; counted currencies may differ.</p>'+
  '<footer><div>Submitted by / signature</div><div>Salesman / signature</div></footer></article>';
@@ -81,7 +85,7 @@ async function detail(id,submitted=false){
   if(token!==epoch||!valid())return;
   const r=data?.receipts?.find(x=>x.receiptId===id);
   if(!data?.success||!r)throw Error('Receipt not found or access denied');
-  r.expenseLines=r.cashCounted?await adapter.rpc('bb_salesman_expense_close_details_v1',{p_close_id:id}):[];
+  [r.expenseLines,r.customerRefundLines]=r.cashCounted?await Promise.all([adapter.rpc('bb_salesman_expense_close_details_v1',{p_close_id:id}),adapter.rpc('bb_customer_balance_refund_close_details_v1',{p_close_id:id})]):[[],[]];
   if(token!==epoch||!valid())return;
   selected=r;renderReceipt(r);notice(submitted?'Successfully submitted to Admin. Approval is separate.':'');
  }catch(e){if(token===epoch&&valid())notice((submitted?'Submission succeeded. Do not submit again. ':'')+String(e?.message||e)+' — use Refresh or Closing Receipts.')}
@@ -91,6 +95,7 @@ function shareText(r){
  for(const [label,lines] of [['Cash sales',r.salesLines],['Old A/R cash',r.arLines]])if(lines?.length){parts.push(label);for(const x of lines)parts.push(x.invoiceNo+' · '+x.customer+' · '+money(x.amount,x.currency));}
  parts.push('Sales cash counted: '+money(r.salesCashUSD,'USD')+' · '+money(r.salesCashKHR,'KHR'),'A/R cash requested: '+money(r.arUSD,'USD')+' · '+money(r.arKHR,'KHR'),(r.cashCounted?'Total physical cash submitted: ':'Total A/R cash requested (no separate physical count): ')+money(r.totalUSD,'USD')+' · '+money(r.totalKHR,'KHR'),'Submission receipt — Admin approval is separate.');
  if(Number(r.refundUSD)>0)parts.push('Salesman refund deduction: '+money(r.refundUSD,'USD'));
+ if(r.customerRefundLines?.length){parts.push('Customer balance refunds');for(const x of r.customerRefundLines)parts.push(x.refundId+' · '+x.customer+' · −'+money(x.amount,x.currency)+' · '+(x.sources||[]).map(y=>y.transactionId).join(', '));}
  if(r.expenseLines?.length){parts.push('Expenses paid from collected cash');for(const x of r.expenseLines)parts.push(x.expenseId+' · '+x.description+' · −'+money(x.amount,x.currency));}
  if(r.method==='Deposit to Company Bank')parts.push('Bank deposit: '+money(r.bankDepositUSD,'USD'));
  return parts.join('\n');
