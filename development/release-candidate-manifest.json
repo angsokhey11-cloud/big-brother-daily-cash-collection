@@ -100,6 +100,31 @@
         "runId": 50504781649,
         "scope": "mocked refund history and correction with confirmation and permission checks; existing Bank Assistant scenarios also passed"
       }
+    },
+    "zeroNetCashClose": {
+      "status": "PASS",
+      "grossUSD": 5,
+      "expenseUSD": 5,
+      "expectedUSD": 0,
+      "differenceUSD": 0,
+      "approval": "Approved",
+      "vaultAmountUSD": 0,
+      "ledgerRows": 1,
+      "expenseLocked": true,
+      "rollbackOnly": true
+    },
+    "realAuthenticatedAcceptance": {
+      "status": "BLOCKED_NOT_RUN",
+      "reason": "Direct network unavailable and encrypted test credentials not configured; attempted temporary login setup rejected before execution.",
+      "fixtureCustomer": "TEST-E2E-CUS",
+      "fixtureReceipts": [
+        "TEST-E2E-TX1",
+        "TEST-E2E-TX2"
+      ],
+      "fixtureInvoice": "TEST-E2E-INV",
+      "repo": "angsokhey11-cloud/big-brother-ar",
+      "path": "tests/authenticated-bank-assistant.cjs",
+      "workflow": ".github/workflows/authenticated-bank-assistant-test.yml"
     }
   },
   "limits": [
