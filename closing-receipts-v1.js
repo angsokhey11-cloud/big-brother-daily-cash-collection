@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 if(window.BBClosingReceiptV1)return;
-const adapter=window.BBDailyCashAdapter;
+const adapter=window.BBDailyCashMobileAdapter||window.BBDailyCashAdapter;
 if(!adapter)return;
 const $=id=>document.getElementById(id);
 const money=(n,c)=>(c==='KHR'?'៛':'$')+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:c==='KHR'?0:2,maximumFractionDigits:c==='KHR'?2:2});
