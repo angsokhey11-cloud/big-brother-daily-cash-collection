@@ -225,6 +225,11 @@ begin
     end if;
   end loop;
 
+  -- Recheck after locking the invoice rows: simultaneous cash close requests must not reuse them.
+  if exists(select 1 from public.daily_cash_close_invoices ci join public.daily_cash_closes c on c.close_id=ci.close_id where ci.invoice_id=any(v_ids) and lower(coalesce(c.status,'')) not in ('rejected','cancelled','canceled'))
+    or exists(select 1 from public.daily_cash_request_invoices ri join public.daily_cash_requests rq on rq.request_id=ri.request_id where ri.invoice_id=any(v_ids) and lower(coalesce(rq.status,'')) not in ('rejected','cancelled','canceled')) then
+    raise exception 'One or more selected Cash transactions are already pending or closed';
+  end if;
   v_gross_expected:=v_expected;
   SELECT array_agg(DISTINCT trim(value)) INTO v_refund_ids
   FROM jsonb_array_elements_text(coalesce(p_payload->'refundIds','[]'::jsonb))
@@ -259,8 +264,8 @@ begin
     if v_expense_count<>cardinality(v_expense_ids) then raise exception 'Expense is unavailable or belongs to a different salesman/location';end if;
     select coalesce(sum(p.amount) filter(where upper(p.currency)='USD'),0),coalesce(sum(p.amount) filter(where upper(p.currency)='KHR'),0)
     into v_gross_usd,v_gross_khr from public.payments p where p.invoice_id=any(v_ids) and lower(trim(p.payment_method))='cash' and lower(trim(p.payment_source))='invoice' and p.amount>0;
-    select coalesce(sum(r.amount) filter(where r.currency='USD'),0),coalesce(sum(r.amount) filter(where r.currency='KHR'),0)
-    into v_existing_refund_usd,v_existing_refund_khr from public.bb_invoice_direct_refunds r where r.refund_id=any(v_refund_ids);
+    select coalesce(sum(rf.amount) filter(where rf.currency='USD'),0),coalesce(sum(rf.amount) filter(where rf.currency='KHR'),0)
+    into v_existing_refund_usd,v_existing_refund_khr from public.bb_invoice_direct_refunds rf where rf.refund_id=any(v_refund_ids);
     if v_expense_usd+v_existing_refund_usd>v_gross_usd or v_expense_khr+v_existing_refund_khr>v_gross_khr then raise exception 'Deductions cannot exceed selected sale cash in the same currency';end if;
     if v_expense_khr>0 and v_closing_rate<=0 then raise exception 'Closing exchange rate required for KHR deductions';end if;
     v_expense_equiv:=v_expense_usd+case when v_expense_khr>0 then v_expense_khr/v_closing_rate else 0 end;
