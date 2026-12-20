@@ -54,6 +54,7 @@ function arTotals(){
  rows().forEach(r=>{if(r.currency==='KHR')out.KHR+=r.amount;else out.USD+=r.amount;});
  return out;
 }
+window.BBCashAutoRateContext=arTotals;
 function saleRows(){
  try{
   if(!$('cashRequestOverlay')?.classList.contains('hidden')&&typeof window.selectedCloseInvoices==='function')
