@@ -5,6 +5,7 @@ const labels={invoice:'Invoice reversal refund',customer:'Customer balance refun
 const statuses={AVAILABLE:'Available',CLAIMED:'Pending close',USED:'Approved close',REVERSED:'Reversed'};
 const text=v=>String(v??'');
 const esc=v=>text(v).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const dateLabel=v=>typeof window.dailyCashSummaryDate==='function'?window.dailyCashSummaryDate(v):String(v||'—').replace(/^(\d{4})-(\d{2})-(\d{2})(?:.*)$/,(m,y,mo,d)=>d+'-'+(['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(mo)-1]||mo)+'-'+y);
 const fmtUSD=v=>'$'+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fmtKHR=v=>'៛'+Number(v||0).toLocaleString('en-US',{maximumFractionDigits:0});
 const money=(v,c)=>c==='KHR'?fmtKHR(v):fmtUSD(v);
@@ -53,7 +54,7 @@ function boot(){
   const visible=scope.filter(x=>(!source.value||x.source===source.value)&&(status.value==='all'||(status.value==='pending'?unsettled(x):x.status===status.value)));
   if(!visible.length){container.append('No deductions match this view.');return;}
   const table=document.createElement('table');table.style.cssText='width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap';
-  table.innerHTML='<thead><tr>'+['Date','Source','Reference / ID','Salesman','Location','Deduction','Status','Close','Gross Closed (USD)','Source deductions closed (USD)','Net Closed (USD)'].map(x=>'<th style="text-align:left;padding:9px;border-bottom:1px solid #ddd">'+x+'</th>').join('')+'</tr></thead><tbody>'+visible.map(x=>'<tr>'+[x.date,labels[x.source],text(x.reference||'—')+' · '+text(x.id),x.salesmanStaffId,locationName(x.locationCode),money(x.amount,x.currency),statuses[x.status]||x.status,x.closeId||'—',x.closeId?fmtUSD(x.grossCollectionUSD):'—',x.closeId?fmtUSD(x.refundCollectionUSD):'—',x.closeId?fmtUSD(x.netExpectedUSD):'—'].map(v=>'<td style="padding:9px;border-bottom:1px solid #e3e8ef">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody>';
+  table.innerHTML='<thead><tr>'+['Date','Source','Reference / ID','Salesman','Location','Deduction','Status','Close','Gross Closed (USD)','Source deductions closed (USD)','Net Closed (USD)'].map(x=>'<th style="text-align:left;padding:9px;border-bottom:1px solid #ddd">'+x+'</th>').join('')+'</tr></thead><tbody>'+visible.map(x=>'<tr>'+[dateLabel(x.date),labels[x.source],text(x.reference||'—')+' · '+text(x.id),x.salesmanStaffId,locationName(x.locationCode),money(x.amount,x.currency),statuses[x.status]||x.status,x.closeId||'—',x.closeId?fmtUSD(x.grossCollectionUSD):'—',x.closeId?fmtUSD(x.refundCollectionUSD):'—',x.closeId?fmtUSD(x.netExpectedUSD):'—'].map(v=>'<td style="padding:9px;border-bottom:1px solid #e3e8ef">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody>';
   container.append(table);
  }
  async function refresh(){
