@@ -689,7 +689,7 @@ function dailyCashSummaryDate(v){
 }
 
 function dccCompactSelectionLayout(){return document.documentElement.dataset.bbDccCompactSelection==="1";}
-function dccDisplayCollectionDate(v){return dccCompactSelectionLayout()?dailyCashSummaryDate(v):String(v||"-");}
+function dccDisplayCollectionDate(v){return dailyCashSummaryDate(v);}
 function dccSalesmanHeader(names){
   const unique=new Map();
   for(const value of names){const name=String(value||"").trim()||"Not recorded";if(!unique.has(name.toLowerCase()))unique.set(name.toLowerCase(),name);}
