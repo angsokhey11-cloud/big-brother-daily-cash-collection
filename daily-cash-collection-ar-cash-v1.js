@@ -5,7 +5,7 @@
 const adapter=window.BBDailyCashAdapter||window.BBDailyCashMobileAdapter;
 const sourceMode=window.BBDailyCashMobileAdapter?'mobile':'desktop';
 const compactSelection=()=>document.documentElement.dataset.bbDccCompactSelection==='1';
-const displayDate=v=>compactSelection()&&typeof window.dailyCashSummaryDate==='function'?window.dailyCashSummaryDate(v):v;
+const displayDate=v=>typeof window.dailyCashSummaryDate==='function'?window.dailyCashSummaryDate(v):v;
 if(!adapter||typeof window.openCashRequest!=='function'||typeof window.sendCashRequest!=='function'){
  console.warn('Combined collection requires the signed-in Daily Cash workspace.');return;
 }
@@ -88,9 +88,9 @@ function updateClosePanel(){
  const panel=$('bbArClosePanel');if(!panel||!selected.size)return;
  const split=cashSplit();
  const saleExpected=typeof window.expectedCloseUSD==='function'
-   ?amount(window.expectedCloseUSD()):0;
+   ?window.expectedCloseUSD():NaN;
  panel.innerHTML='<strong>One physical cash handover · Sales + Old A/R</strong>'+
-  '<div class="bb-ar-small">Cash Sales expected (after deductions): '+fmt(saleExpected,'USD')+
+  '<div class="bb-ar-small">Cash Sales expected (after deductions): '+(Number.isFinite(saleExpected)?fmt(saleExpected,'USD'):'Enter closing rate')+
   '<br>Old A/R expected: '+fmt(split.ar.USD,'USD')+' / '+fmt(split.ar.KHR,'KHR')+
   '<br>Physical cash counted in Actual fields: '+fmt(split.total.USD,'USD')+' / '+fmt(split.total.KHR,'KHR')+
   '<br>Reserved for old A/R: '+fmt(split.ar.USD,'USD')+' / '+fmt(split.ar.KHR,'KHR')+
@@ -277,6 +277,7 @@ async function submit(withSales){
    const calc=window.recalculateClose();
    if(allocation.shortUSD||allocation.shortKHR)
      throw Error('Counted cash must cover the old A/R amount in the SAME currency as its invoices. Enter ALL collected Sales + A/R cash in the Actual USD/KHR fields.');
+   if(calc?.blockReason)throw Error(calc.blockReason);
    if(!calc?.matched)
      throw Error('Total physical cash must match Sales Cash (after deductions) + Old A/R. Check counted USD/KHR and closing rate.');
    const rate=amount($('closingRate')?.value);
@@ -371,33 +372,33 @@ function injectArSummary(){
 window.recalculateClose=function(...args){
  const base=oldRecalculateClose.apply(this,args);
  if(!selected.size){
-  if($('closePageTotal'))$('closePageTotal').textContent='Selected Total: '+fmt(base.expected,'USD');
+  if($('closePageTotal'))$('closePageTotal').textContent='Selected Total: '+fmt(window.BBCashGrossExpectedUSD?.()??base.expected,'USD');
   return base;
  }
  const counted=physicalCash(),ar=arTotals(),split=cashSplit();
  const rate=amount($('closingRate')?.value);
- const missingRate=(counted.KHR>0||ar.KHR>0)&&!(rate>0);
+ const missingRate=!!base.missingRate||((counted.KHR>0||ar.KHR>0)&&!(rate>0));
  const expected=missingRate?NaN:base.expected+ar.USD+(ar.KHR>0?ar.KHR/rate:0);
  const actual=missingRate?NaN:counted.USD+(counted.KHR>0?counted.KHR/rate:0);
  const diff=actual-expected;
- const matched=!missingRate&&!split.shortUSD&&!split.shortKHR&&
+ const matched=!base.blockReason&&!missingRate&&!split.shortUSD&&!split.shortKHR&&
    Number.isFinite(diff)&&Math.abs(diff)<=.05;
- $('closeExpectedUSD').textContent=missingRate?'Exchange rate required':fmt(expected,'USD');
- $('closeActualEquivalent').textContent=missingRate?'Exchange rate required':fmt(actual,'USD');
- $('closeDifference').textContent=missingRate?'—':(diff>=0?'+':'-')+fmt(Math.abs(diff),'USD');
- $('closeMatchStatus').textContent=missingRate?'ENTER EXCHANGE RATE':
+ $('closeExpectedUSD').textContent=missingRate?'Enter closing rate':Number.isFinite(expected)?fmt(expected,'USD'):'Loading deductions…';
+ $('closeActualEquivalent').textContent=counted.KHR>0&&!(rate>0)?'Enter closing rate':fmt(counted.USD+(counted.KHR>0?counted.KHR/rate:0),'USD');
+ $('closeDifference').textContent=!Number.isFinite(diff)?'—':(diff>=0?'+':'-')+fmt(Math.abs(diff),'USD');
+ $('closeMatchStatus').textContent=missingRate?'ENTER EXCHANGE RATE':base.blockReason?(window.BBCashDeductionsReady?.()?'CHECK CASH CURRENCY':'LOADING DEDUCTIONS'):
   split.shortUSD||split.shortKHR?'SHORT A/R CASH':matched?'MATCHED ✓':'NOT MATCHED';
  $('closeMatchStatus').style.color=matched?'#198754':'#c93c46';
  const card=$('closeResultCard');if(card){
   card.classList.toggle('good',matched);card.classList.toggle('bad',!matched);
  }
- const salesOnly=Number(base.expected)||0;
+ const salesOnly=window.BBCashGrossExpectedUSD?.()??base.expected;
  if($('closePageTotal'))$('closePageTotal').textContent=
    'Sales subtotal: '+fmt(salesOnly,'USD')+' · Old A/R: '+
    fmt(ar.USD,'USD')+' / '+fmt(ar.KHR,'KHR')+
-   ' · Combined expected: '+(missingRate?'enter exchange rate':fmt(expected,'USD'));
+   ' · Combined expected: '+(missingRate?'enter exchange rate':Number.isFinite(expected)?fmt(expected,'USD'):'loading deductions');
  updateClosePanel();
- return {expected,actual,diff,matched,salesExpected:base.expected};
+ return {expected,actual,diff,matched,salesExpected:base.expected,blockReason:base.blockReason||(missingRate?'Enter closing exchange rate':'')};
 };
 window.openCashRequest=function(...args){const r=oldOpen.apply(this,args);viewTotals();return r;};
 window.sendCashRequest=function(){return selected.size?submit(true):oldSend();};
