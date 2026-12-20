@@ -5,7 +5,7 @@ const oldOpen=window.openCashRequest,oldExpected=window.expectedCloseUSD,oldPost
 if(typeof oldOpen!=='function'||typeof oldExpected!=='function'||typeof oldPost!=='function'){
  console.error('Cash deduction integration markers unavailable');return;
 }
-let refunds=[],expenses=[],customerRefunds=[],generation=0,ready=false;
+let refunds=[],expenses=[],customerRefunds=[],generation=0,ready=false,manualRate=false;
 const $=id=>document.getElementById(id);
 const selected=id=>Array.from(document.querySelectorAll('#'+id+' input:checked')).map(x=>x.value);
 const picked=(items,id,key)=>{const ids=new Set(selected(id));return items.filter(x=>ids.has(x[key]));};
@@ -15,21 +15,47 @@ function expenseTotals(){
 }
 function customerRefundTotals(){return picked(customerRefunds,'bbCustomerRefundChoices','refundId').reduce((r,x)=>{r[x.currency]+=Number(x.amount);return r;},{USD:0,KHR:0});}
 function equiv(x){const rate=Number($('closingRate')?.value);return x.KHR>0&&!(rate>0)?NaN:x.USD+(x.KHR?x.KHR/rate:0);}
-function expenseEquivalent(){return equiv(expenseTotals());}
+function expenseEquivalent(){
+ const items=picked(expenses,'bbExpenseChoices','expenseId');
+ if(items.some(x=>x.amountUSD==null||!Number.isFinite(Number(x.amountUSD))||Number(x.amountUSD)<=0))return NaN;
+ return items.reduce((n,x)=>n+Math.round(Number(x.amountUSD)*100),0)/100;
+}
 function customerRefundEquivalent(){return equiv(customerRefundTotals());}
 const gross=()=>Number(oldExpected());
 const dateLabel=v=>typeof window.dailyCashSummaryDate==='function'?window.dailyCashSummaryDate(v):String(v||'—').replace(/^(\d{4})-(\d{2})-(\d{2})(?:.*)$/,(m,y,mo,d)=>d+'-'+(['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(mo)-1]||mo)+'-'+y);
 function checkDeductions(){
- const e=expenseTotals(),r=customerRefundTotals(),rate=Number($('closingRate')?.value);
+ const r=customerRefundTotals(),rate=Number($('closingRate')?.value),expenseUSD=expenseEquivalent();
  const sale={USD:0,KHR:0};
  for(const inv of (typeof selectedCloseInvoices==='function'?selectedCloseInvoices():[])){
   const c=String(inv.currency||'USD').toUpperCase();
   if(c in sale)sale[c]+=Math.round(Number(inv.amountPaid||0)*(c==='USD'?100:1));
  }
- const missingRate=e.KHR+r.KHR>0&&!(rate>0);
- const overCurrency=['USD','KHR'].filter(c=>Math.round((e[c]+r[c])*(c==='USD'?100:1))>sale[c]);
- const currencyMessage=overCurrency.length?'Selected deductions exceed selected '+overCurrency.join(' / ')+' sale cash. Current settlement requires the same currency.':'';
- return {missingRate,currencyMessage,reason:!ready?'Loading deduction lists':missingRate?'Enter closing exchange rate':currencyMessage};
+ const missingRate=r.KHR>0&&!(rate>0);
+ const overCurrency=['USD','KHR'].filter(c=>Math.round(r[c]*(c==='USD'?100:1))>sale[c]);
+ const currencyMessage=overCurrency.length?'Customer refunds exceed selected '+overCurrency.join(' / ')+' sale cash. Current settlement requires the same currency.':'';
+ const expenseMessage=!Number.isFinite(expenseUSD)?'Expense USD valuation unavailable. Refresh and verify the original expense.':'';
+ const net=gross()-refundTotal()-expenseUSD-customerRefundEquivalent();
+ const excess=Number.isFinite(net)&&net<-.000001?'Deductions exceed selected gross cash.':'';
+ return {missingRate,currencyMessage,expenseMessage,excess,reason:!ready?'Loading deduction lists':expenseMessage||excess||(missingRate?'Enter closing exchange rate':currencyMessage)};
+}
+function rateInputs(){
+ const ar=window.BBCashAutoRateContext?.()||{USD:0,KHR:0},r=customerRefundTotals();
+ const actualUSD=Number($('actualCashUSD')?.value||0),actualKHR=Number($('actualCashKHR')?.value||0);
+ const remainingUSD=Math.round((gross()-refundTotal()-expenseEquivalent()-r.USD+Number(ar.USD||0)-actualUSD)*1000000)/1000000;
+ const remainingKHR=actualKHR-Number(ar.KHR||0)+r.KHR;
+ const possible=ready&&actualKHR>0&&actualKHR>=Number(ar.KHR||0)&&actualUSD>=Number(ar.USD||0)&&remainingUSD>0.000001&&remainingKHR>0&&Number.isFinite(remainingUSD);
+ return {actualKHR,remainingUSD,remainingKHR,rate:possible?remainingKHR/remainingUSD:NaN};
+}
+function autoRate(){
+ const input=$('closingRate'),label=$('bbAutoClosingRate');if(!input)return;
+ const v=rateInputs();
+ if(!manualRate){
+  input.value=Number.isFinite(v.rate)&&v.rate>0?String(Number(v.rate.toFixed(6))):'';
+ }
+ if(label){
+  const rate=Number(input.value);
+  label.textContent=manualRate?'Manual closing rate.':Number.isFinite(v.rate)&&rate>0?'Calculated average: '+v.remainingKHR.toLocaleString('en-US')+' KHR ÷ $'+v.remainingUSD.toFixed(2)+' = '+rate.toLocaleString('en-US',{maximumFractionDigits:6})+' KHR/USD. Verify counted cash and rate before submitting.':v.actualKHR>0?'Cannot infer a positive rate from these cash amounts. Check counts or enter a verified rate.':'No physical KHR entered. Closing rate is only needed for KHR cash or KHR customer refunds.';
+ }
 }
 window.BBCashGrossExpectedUSD=gross;
 window.BBCashDeductionState=checkDeductions;
@@ -39,11 +65,11 @@ function display(){
  if($('bbRefundGross'))$('bbRefundGross').textContent=usd(gross());
  if($('bbRefundDeduct'))$('bbRefundDeduct').textContent=usd(refundTotal());
  const e=expenseTotals();
- if($('bbExpenseDeduct'))$('bbExpenseDeduct').textContent=native(e.USD,'USD')+' · '+native(e.KHR,'KHR');
+ if($('bbExpenseDeduct'))$('bbExpenseDeduct').textContent=native(e.USD,'USD')+' · '+native(e.KHR,'KHR')+' ('+usd(expenseEquivalent())+' saved USD)';
  const r=customerRefundTotals();
  if($('bbCustomerRefundDeduct'))$('bbCustomerRefundDeduct').textContent=native(r.USD,'USD')+' · '+native(r.KHR,'KHR');
  if($('bbRefundNet'))$('bbRefundNet').textContent=usd(gross()-refundTotal()-expenseEquivalent()-customerRefundEquivalent());
- const issue=checkDeductions(),msg=$('bbCashDeductionNotice');if(msg){msg.textContent=[issue.missingRate?'Enter the closing exchange rate to calculate net cash.':'',issue.currencyMessage].filter(Boolean).join(' ');msg.hidden=!msg.textContent;}
+ const issue=checkDeductions(),msg=$('bbCashDeductionNotice');if(msg){msg.textContent=[issue.missingRate?'Enter the closing exchange rate to calculate net cash.':'',issue.currencyMessage,issue.expenseMessage,issue.excess].filter(Boolean).join(' ');msg.hidden=!msg.textContent;}
 }
 const box=document.createElement('div');
 box.id='bbSalesmanRefundBox';box.className='field';box.style.cssText='padding:12px;margin:10px 0;border:1px solid #cadced;border-radius:9px;background:#f5faff';
@@ -52,10 +78,21 @@ const host=document.querySelector('.close-metrics');
 if(!host)return;
 host.insertAdjacentElement('beforebegin',box);
 const changed=()=>{display();if(typeof recalculateClose==='function')recalculateClose();};
-$('closingRate')?.addEventListener('input',display);
+const rateInput=$('closingRate');
+if(rateInput){
+ rateInput.step='any';
+ const hint=document.createElement('div');hint.style.cssText='font-size:11px;color:#617089;margin-top:4px';
+ const message=document.createElement('span');message.id='bbAutoClosingRate';
+ const reset=document.createElement('button');reset.type='button';reset.textContent='Use calculated rate';reset.style.cssText='display:block;margin-top:4px;border:0;background:none;color:#174979;text-decoration:underline;cursor:pointer;padding:0';
+ hint.append(message,reset);rateInput.insertAdjacentElement('afterend',hint);
+ // Inline oninput may run before bubbling listeners. Capture manual edits first.
+ document.addEventListener('input',e=>{if(e.target===rateInput)manualRate=!!rateInput.value;},true);
+ reset.onclick=()=>{manualRate=false;changed();};
+}
 window.expectedCloseUSD=function(){return ready?gross()-refundTotal()-expenseEquivalent()-customerRefundEquivalent():NaN;};
 window.BBCashDeductionsReady=()=>ready;
 if(typeof oldRecalculate==='function')window.recalculateClose=function(...args){
+ autoRate();
  const calc=oldRecalculate.apply(this,args),issue=checkDeductions();
  if($('closePageTotal'))$('closePageTotal').textContent='Selected Total: '+usd(gross());
  const expected=$('closeExpectedUSD'),difference=$('closeDifference'),actual=$('closeActualEquivalent'),match=$('closeMatchStatus');
@@ -65,7 +102,7 @@ if(typeof oldRecalculate==='function')window.recalculateClose=function(...args){
  if((pending||actualMissing)&&difference)difference.textContent='—';
  if(actualMissing&&actual)actual.textContent='Enter closing rate';
  const blockReason=issue.reason||(actualMissing?'Enter closing exchange rate':'');
- if(blockReason){if(match){match.textContent=!ready?'LOADING DEDUCTIONS':issue.missingRate||actualMissing?'ENTER EXCHANGE RATE':'CHECK CASH CURRENCY';match.style.color='#c93c46';}const card=$('closeResultCard');if(card){card.classList.remove('good');card.classList.add('bad');}}
+ if(blockReason){if(match){match.textContent=!ready?'LOADING DEDUCTIONS':issue.missingRate||actualMissing?'ENTER EXCHANGE RATE':issue.expenseMessage||issue.excess?'CHECK DEDUCTIONS':'CHECK CASH CURRENCY';match.style.color='#c93c46';}const card=$('closeResultCard');if(card){card.classList.remove('good');card.classList.add('bad');}}
  display();
  return {...calc,matched:!blockReason&&calc.matched,blockReason,missingRate:issue.missingRate||actualMissing,grossExpected:gross()};
 };
@@ -89,7 +126,7 @@ function renderChoices(id,rows,key,label,empty){
  }
 }
 window.openCashRequest=function(...args){
- const token=++generation;refunds=[];expenses=[];customerRefunds=[];ready=false;
+ const token=++generation;refunds=[];expenses=[];customerRefunds=[];ready=false;manualRate=false;
  $('bbRefundChoices').textContent='Loading available invoice refunds…';$('bbExpenseChoices').textContent='Loading available expenses…';$('bbCustomerRefundChoices').textContent='Loading available customer balance refunds…';
  const result=oldOpen.apply(this,args);
  const first=(typeof selectedCloseInvoices==='function'?selectedCloseInvoices():[])[0];
@@ -104,7 +141,7 @@ window.openCashRequest=function(...args){
   if(!current())return;
   refunds=Array.isArray(r)?r:[];expenses=Array.isArray(e)?e:[];customerRefunds=Array.isArray(c)?c:[];
   renderChoices('bbRefundChoices',refunds,'refundId',x=>x.refundId+' · '+x.invoiceNo+' · -'+usd(Number(x.amountUSD)),'No eligible invoice refunds.');
-  renderChoices('bbExpenseChoices',expenses,'expenseId',x=>dateLabel(x.date)+' · '+x.description+' · '+x.expenseId+' · -'+native(x.amount,x.currency),'No available expenses.');
+  renderChoices('bbExpenseChoices',expenses,'expenseId',x=>dateLabel(x.date)+' · '+x.description+' · '+x.expenseId+' · -'+native(x.amount,x.currency)+(x.currency==='KHR'?' ('+usd(Number(x.amountUSD))+' @ '+Number(x.exchangeRate||0).toLocaleString('en-US')+')':''),'No available expenses.');
   renderChoices('bbCustomerRefundChoices',customerRefunds,'refundId',x=>dateLabel(x.date)+' · '+x.customer+' · '+x.refundId+' · -'+native(x.amount,x.currency),'No available customer balance refunds.');
   ready=true;changed();
  }).catch(e=>{if(current()){ready=false;for(const id of ['bbRefundChoices','bbExpenseChoices','bbCustomerRefundChoices'])$(id).textContent='Deduction list unavailable: '+(e?.message||e)+' · Reopen to retry.';changed();}});
