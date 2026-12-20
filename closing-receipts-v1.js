@@ -53,9 +53,10 @@ function lineTable(title,lines){
  const ar=lines.some(x=>x.requestId);
  return '<h3>'+title+' <span>('+lines.length+')</span></h3><div class="bb-receipt-table bb-receipt-lines"><table><colgroup><col style="width:4%"><col style="width:15%"><col style="width:'+(ar?'27':'41')+'%"><col style="width:16%">'+(ar?'<col style="width:14%">':'')+'<col style="width:12%"><col style="width:12%"></colgroup><thead><tr><th>#</th><th>Invoice No.</th><th>Customer Name</th><th>'+(ar?'Collection Date':'Sale Date')+'</th>'+(ar?'<th>A/R Request / Status</th>':'')+'<th class="bb-receipt-money">USD</th><th class="bb-receipt-money">KHR</th></tr></thead><tbody>'+lines.map((x,i)=>'<tr><td>'+(i+1)+'</td><td><strong>'+esc(x.invoiceNo)+'</strong></td><td>'+esc(x.customer)+'</td><td>'+esc(day(x.date))+'</td>'+(ar?'<td>'+esc(x.requestId||'—')+' · '+esc(x.status||'—')+'</td>':'')+'<td class="bb-receipt-money">'+(String(x.currency).toUpperCase()==='USD'?money(x.amount,'USD'):'—')+'</td><td class="bb-receipt-money">'+(String(x.currency).toUpperCase()==='KHR'?money(x.amount,'KHR'):'—')+'</td></tr>').join('')+'<tr class="bb-receipt-subtotal"><th colspan="'+(ar?5:4)+'">Invoice-currency subtotal</th><th class="bb-receipt-money">'+money(usd,'USD')+'</th><th class="bb-receipt-money">'+money(khr,'KHR')+'</th></tr></tbody></table></div>';
 }
+function recordedExpenseValue(x){return x.amountUSD!=null?' · '+money(x.amountUSD,'USD')+(x.currency==='KHR'&&Number(x.exchangeRate)>0?' @ '+Number(x.exchangeRate).toLocaleString('en-US',{maximumFractionDigits:6}):''):'';}
 function deductionTable(rows){
  if(!Array.isArray(rows)||!rows.length)return '';
- return '<h3>Expenses paid from collected cash <span>('+rows.length+')</span></h3><div class="bb-receipt-table bb-receipt-lines"><table><thead><tr><th>Expense ID</th><th>Description</th><th>Date</th><th class="bb-receipt-money">Deduction</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.expenseId)+'</td><td>'+esc(x.description)+'</td><td>'+esc(day(x.date))+'</td><td class="bb-receipt-money">−'+money(x.amount,x.currency)+'</td></tr>').join('')+'</tbody></table></div>';
+ return '<h3>Expenses paid from collected cash <span>('+rows.length+')</span></h3><div class="bb-receipt-table bb-receipt-lines"><table><thead><tr><th>Expense ID</th><th>Description</th><th>Date</th><th class="bb-receipt-money">Deduction</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.expenseId)+'</td><td>'+esc(x.description)+'</td><td>'+esc(day(x.date))+'</td><td class="bb-receipt-money">−'+money(x.amount,x.currency)+esc(recordedExpenseValue(x))+'</td></tr>').join('')+'</tbody></table></div>';
 }
 function customerRefundTable(rows){
  if(!Array.isArray(rows)||!rows.length)return '';
@@ -96,7 +97,7 @@ function shareText(r){
  parts.push('Sales cash counted: '+money(r.salesCashUSD,'USD')+' · '+money(r.salesCashKHR,'KHR'),'A/R cash requested: '+money(r.arUSD,'USD')+' · '+money(r.arKHR,'KHR'),(r.cashCounted?'Total physical cash submitted: ':'Total A/R cash requested (no separate physical count): ')+money(r.totalUSD,'USD')+' · '+money(r.totalKHR,'KHR'),'Submission receipt — Admin approval is separate.');
  if(Number(r.refundUSD)>0)parts.push('Salesman refund deduction: '+money(r.refundUSD,'USD'));
  if(r.customerRefundLines?.length){parts.push('Customer balance refunds');for(const x of r.customerRefundLines)parts.push(x.refundId+' · '+x.customer+' · −'+money(x.amount,x.currency)+' · '+(x.sources||[]).map(y=>y.transactionId).join(', '));}
- if(r.expenseLines?.length){parts.push('Expenses paid from collected cash');for(const x of r.expenseLines)parts.push(x.expenseId+' · '+x.description+' · −'+money(x.amount,x.currency));}
+ if(r.expenseLines?.length){parts.push('Expenses paid from collected cash');for(const x of r.expenseLines)parts.push(x.expenseId+' · '+x.description+' · −'+money(x.amount,x.currency)+recordedExpenseValue(x));}
  if(r.method==='Deposit to Company Bank')parts.push('Bank deposit: '+money(r.bankDepositUSD,'USD'));
  return parts.join('\n');
 }
