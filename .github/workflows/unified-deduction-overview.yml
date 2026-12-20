@@ -1,0 +1,22 @@
+name: Unified cash deductions overview
+on:
+  push:
+    branches: [unified-deduction-overview-dev]
+    paths:
+      - 'admin-salesman-refund-overview-v1.js'
+      - 'tests/unified-deduction-overview-browser.cjs'
+      - '.github/workflows/unified-deduction-overview.yml'
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/unified-deduction-overview-browser.cjs
