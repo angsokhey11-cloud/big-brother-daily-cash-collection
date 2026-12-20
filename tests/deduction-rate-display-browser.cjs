@@ -1,0 +1,40 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const legacy=fs.readFileSync('legacy-google-v4.7.html','utf8');
+const extract=(from,to)=>legacy.slice(legacy.indexOf(from),legacy.indexOf(to,legacy.indexOf(from)));
+(async()=>{const browser=await chromium.launch({headless:true});try{
+ for(const width of [1280,390]){
+  const page=await browser.newPage({viewport:{width,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.setContent('<div id="cashRequestOverlay"><div class="close-metrics"><div class="close-metric"><small>Expected</small><strong id="closeExpectedUSD"></strong></div><strong id="closeActualEquivalent"></strong><strong id="closeDifference"></strong><div id="closeResultCard"><strong id="closeMatchStatus"></strong></div></div><strong id="closePageTotal"></strong><input id="actualCashUSD" value="0"><input id="actualCashKHR" value="0"><input id="closingRate"><select id="closeMethod"><option>Hand Cash to Accountant</option></select></div>');
+  await page.addScriptTag({content:`const $=id=>document.getElementById(id);const num=v=>Number.isFinite(Number(v))?Number(v):0;const usd=v=>'$'+num(v).toFixed(2);let testInvoices=[{currency:'USD',amountPaid:649.14,locationCode:'BTB-01',salespersonStaffId:'SID-003'}];function selectedCloseInvoices(){return testInvoices;}function openCashRequest(){}function apiPost(){return Promise.resolve({success:true});}function sendCashRequest(){}function openDailyCashSummary(){}function updateSelectedSummary(){}function clearSelection(){}window.BBDailyCashAdapter={rpc:async(name)=>name==='bb_salesman_expense_available_v1'?[{expenseId:'EXP-000077',date:'2026-12-16',currency:'KHR',amount:80000,description:'Fuel'}]:[]};`+extract('function dateOnly(v){','function dccSalesmanHeader(')+extract('function expectedUsdForInvoice(inv){','function toggleCloseMethod(')+extract('function recalculateClose(){','function closeSelectedRows(){')});
+  await page.addScriptTag({path:'admin-close-salesman-refunds-v1.js'});
+  const combined=fs.readFileSync('daily-cash-collection-ar-cash-v1.js','utf8').replace('mount();\n})();','window.testAddAR=()=>selected.set("A1",{currency:"USD",amount:10});mount();\n})();');
+  await page.addScriptTag({content:combined});
+  await page.evaluate(()=>window.openCashRequest());
+  const expense=page.locator('#bbExpenseChoices input');await expense.waitFor();
+  assert.match(await page.locator('#bbExpenseChoices').innerText(),/16-Dec-2026/);
+  assert.equal(await page.locator('#closePageTotal').textContent(),'Selected Total: $649.14');
+  await expense.check();
+  assert.equal(await page.locator('#closeExpectedUSD').textContent(),'Enter closing rate');
+  assert.equal(await page.locator('#closeDifference').textContent(),'—');
+  assert.equal(await page.locator('#closePageTotal').textContent(),'Selected Total: $649.14');
+  assert.equal(await page.evaluate(()=>window.recalculateClose().matched),false);
+  await page.locator('#closingRate').fill('4060');await page.evaluate(()=>window.recalculateClose());
+  assert.equal(await page.locator('#closeExpectedUSD').textContent(),'$629.44');
+  assert.match(await page.locator('#bbCashDeductionNotice').innerText(),/same currency/);
+  assert.equal(await page.evaluate(()=>window.recalculateClose().matched),false);
+  await page.evaluate(()=>{testInvoices=[{currency:'KHR',amountPaid:400000,exchangeRate:4000,locationCode:'BTB-01',salespersonStaffId:'SID-003'}];$('closingRate').value='4000';$('actualCashKHR').value='320000';window.recalculateClose();});
+  assert.equal(await page.locator('#closeExpectedUSD').textContent(),'$80.00');
+  assert.equal(await page.evaluate(()=>window.recalculateClose().matched),true);
+  await page.evaluate(()=>{$('closingRate').value='';window.testAddAR();window.recalculateClose();});
+  assert.equal(await page.locator('#closeExpectedUSD').textContent(),'Enter closing rate');
+  assert.equal(await page.locator('#closeDifference').textContent(),'—');
+  assert.match(await page.locator('#closePageTotal').textContent(),/Sales subtotal: \$100.00/);
+  await page.evaluate(()=>{$('closingRate').value='4000';$('actualCashUSD').value='10';window.recalculateClose();});
+  assert.equal(await page.locator('#closeExpectedUSD').textContent(),'$90.00');
+  assert.equal(await page.evaluate(()=>window.recalculateClose().matched),true);
+  assert.equal(await page.evaluate(()=>dailyCashSummaryDate('2026-09-04')),'04-Sep-2026');
+  assert.deepEqual(errors,[]);console.log('Deduction calculation, gross total, same-currency guard and date format '+width+'px: PASS');await page.close();
+ }
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
