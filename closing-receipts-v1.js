@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id);
 const money=(n,c)=>(c==='KHR'?'៛':'$')+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:c==='KHR'?0:2,maximumFractionDigits:c==='KHR'?2:2});
 const account=()=>{try{return String(JSON.parse(localStorage.getItem('BB_SUPABASE_DEV_SESSION_V1')||'null')?.user?.id||'')}catch(_){return ''}};
 const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const dt=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Phnom_Penh',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(d):String(v||'—')};
+const dt=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Phnom_Penh',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(d).replace(/^(\d{2}) ([A-Za-z]{3,4}) (\d{4})/,(_,day,month,year)=>day+'-'+month.slice(0,3)+'-'+year):String(v||'—')};
 const day=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'-'+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m[2])-1]+'-'+m[1]:String(v||'—')};
 let owner='',epoch=0,offset=0,rows=[],hasMore=false,selected=null,busy=false,mode='list',searchTimer=0,receiptId='';
 const status=r=>[r.salesStatus?'Sales: '+r.salesStatus:'',r.arStatus?'A/R: '+r.arStatus:''].filter(Boolean).join(' · ')||'Unknown';
