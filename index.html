@@ -10,7 +10,7 @@
 <script>
 (async function(){
   try{
-    const response=await fetch('legacy-google-v4.7.html?v=20261217-date-salesman5',{cache:'no-store'});
+    const response=await fetch('legacy-google-v4.7.html?v=20261220-deduction-rate2',{cache:'no-store'});
     if(!response.ok)throw new Error('Could not load Daily Cash source.');
     let html=await response.text();
     html=html.replace('<html lang="en">','<html lang="en" data-bb-dcc-compact-selection="1">');
@@ -38,11 +38,11 @@
     html=html.replace('<title>BIG BROTHER — Daily Cash Collection V4.4 Responsive Close Workspace</title>','<title>BIG BROTHER — Daily Cash Collection Supabase</title>');
     html=html.replace('Invoice History · Cash Sales Only','Supabase · Cash Sales Only');
 
-    html=html.replace('</body>','<scr'+'ipt src="admin-salesman-refund-overview-v1.js?v=20261220-unified-deductions1"></scr'+'ipt></body>');
-    html=html.replace('</body>','<scr'+'ipt src="admin-close-salesman-refunds-v1.js?v=20261219-mobile-deductions2"></scr'+'ipt></body>');
+    html=html.replace('</body>','<scr'+'ipt src="admin-salesman-refund-overview-v1.js?v=20261220-deduction-rate2"></scr'+'ipt></body>');
+    html=html.replace('</body>','<scr'+'ipt src="admin-close-salesman-refunds-v1.js?v=20261220-deduction-rate2"></scr'+'ipt></body>');
     // Shared sales + old A/R cash selection; load after existing refunds/close integrations.
-    html=html.replace('</body>','<scr'+'ipt src="daily-cash-collection-ar-cash-v1.js?v=20261219-mobile-receipts3"></scr'+'ipt></body>');
-    html=html.replace('</body>','<scr'+'ipt src="closing-receipts-v1.js?v=20261219-mobile-receipts3"></scr'+'ipt></body>');
+    html=html.replace('</body>','<scr'+'ipt src="daily-cash-collection-ar-cash-v1.js?v=20261220-deduction-rate2"></scr'+'ipt></body>');
+    html=html.replace('</body>','<scr'+'ipt src="closing-receipts-v1.js?v=20261220-deduction-rate2"></scr'+'ipt></body>');
     document.open();document.write(html);document.close();
   }catch(error){
     console.error(error);
