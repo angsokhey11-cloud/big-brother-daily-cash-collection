@@ -1,0 +1,70 @@
+{
+  "releaseDate": "2026-12-20",
+  "status": "DATABASE_AND_MAIN_BRANCHES_PUBLISHED_AUTHENTICATED_ACCEPTANCE_PENDING",
+  "backup": "2026-12-19T23:20:06Z (dashboard screenshot supplied by user)",
+  "database": {
+    "project": "sjfhlaclgmkwwofzstok",
+    "migration": "salesman_cash_deductions_and_customer_balance_release_20261220",
+    "bundleBlob": "0a03ecb0b2c0aaf0af17a49b56b932ccb6f4cd49",
+    "applied": true,
+    "functionMatches": 34,
+    "privateTablesProtected": 8,
+    "testRecordsCopied": 0
+  },
+  "modules": {
+    "ar": "d5550ee122ea9855f40f67a07549a983138ff78d",
+    "expenses": "00d41bf32439d19f6f580ec0f6f42591b781eeba",
+    "adminWork": "d8d326b6a069328f04d723633bb17e91c2531a48",
+    "cashCollection": "55f8d00ff00aeb84e5556e81a9d79257833bb7fd"
+  },
+  "assets": [
+    {
+      "name": "big-brother-ar",
+      "path": "index.html",
+      "assets": [
+        "ar-bank-assistant-v1.js?v=20261219-refund-history4"
+      ]
+    },
+    {
+      "name": "big-brother-expenses",
+      "path": "index.html",
+      "assets": [
+        "legacy-google-v1.7.html?v=20261219-salesman-cash2"
+      ]
+    },
+    {
+      "name": "big-brother-admin-work",
+      "path": "index.html",
+      "assets": [
+        "legacy-google-v6.5.html?v=20261219-consolidated-ar3"
+      ]
+    },
+    {
+      "name": "big-brother-daily-cash-collection",
+      "path": "index.html",
+      "assets": [
+        "admin-close-salesman-refunds-v1.js?v=20261219-mobile-deductions2",
+        "daily-cash-collection-ar-cash-v1.js?v=20261219-mobile-receipts3",
+        "closing-receipts-v1.js?v=20261219-mobile-receipts3"
+      ]
+    },
+    {
+      "name": "big-brother-daily-cash-collection",
+      "path": "mobile.html",
+      "assets": [
+        "admin-close-salesman-refunds-v1.js?v=20261219-mobile-deductions2",
+        "daily-cash-collection-ar-cash-v1.js?v=20261219-mobile-receipts3",
+        "closing-receipts-v1.js?v=20261219-mobile-receipts3"
+      ]
+    }
+  ],
+  "checks": {
+    "arEmbeddedAllocation": "PASS",
+    "arScopedWorkspace": "PASS",
+    "hostedAssetDelivery": "NOT independently verified",
+    "authenticatedBrowser": "NOT RUN: isolated credentials unavailable",
+    "windows": "NOT PUBLISHED",
+    "android": "NOT PUBLISHED"
+  },
+  "testBranch": "Retained per user request"
+}
