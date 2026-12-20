@@ -1,7 +1,7 @@
 name: Cash deduction rate display
 on:
   push:
-    branches: [cash-deduction-rate-display-dev]
+    branches: [cash-deduction-rate-display-dev, recorded-expense-fx-dev]
     paths:
       - 'admin-close-salesman-refunds-v1.js'
       - 'daily-cash-collection-ar-cash-v1.js'
