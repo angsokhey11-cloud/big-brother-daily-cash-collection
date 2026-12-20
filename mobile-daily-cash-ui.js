@@ -57,3 +57,210 @@ function openFilters(){document.querySelector('.filters')?.classList.add('bb-mob
 function closeFilters(){document.querySelector('.filters')?.classList.remove('bb-mobile-open');$('bbDccFilterBackdrop')?.classList.remove('show')}
 ready(()=>{setup();setTimeout(setup,250);setTimeout(setup,900)});
 })();
+
+// Mobile layout only. Keep exact invoice keys for every selection and write.
+(function(){
+'use strict';
+const el=id=>document.getElementById(id);
+const make=(tag,cls,text)=>{
+  const node=document.createElement(tag);
+  node.className=cls;
+  if(text!==undefined)node.textContent=text;
+  return node;
+};
+const overlay=el('cashRequestOverlay'), body=el('cashRequestList');
+const bar=document.querySelector('.requestbar');
+if(!overlay||!body||!bar)return;
+const list=el('summaryBody').closest('.tablewrap');
+const selectBar=make('div','mc-select');
+const label=make('label','mc-check');
+const scope=make('small','mc-scope');
+label.append(el('checkAllPage'),'Select all on page');
+selectBar.append(label,scope);
+list.before(selectBar);
+list.parentElement.append(bar);
+const ar=el('bbArMainPanel');
+if(ar){
+  const help=make('details','mc-help');
+  help.append(make('summary','','About old A/R cash'),...ar.querySelectorAll(':scope>.bb-ar-small:not(#bbArSelectionCount)'));
+  ar.prepend(el('bbArMainTotals'));
+  ar.append(help);
+}
+const oldSignature=window.selectionSignature;
+window.selectionSignature=g=>JSON.stringify([oldSignature(g),String(g.invoices[0]?.salespersonStaffId||'').trim()]);
+const oldRender=window.renderGroups;
+window.renderGroups=function(){
+  oldRender();
+  const eligible=currentMainPageGroups().filter(g=>groupAvailableInvoices(g).length);
+  const sig=currentSelectionSignature()||(eligible.length?selectionSignature(eligible[0]):'');
+  const subset=eligible.filter(g=>selectionSignature(g)===sig);
+  const count=subset.filter(g=>selectedGroups.has(g.key)).length;
+  const check=el('checkAllPage');
+  check.disabled=!subset.length;
+  check.checked=!!count&&count===subset.length;
+  check.indeterminate=count>0&&count<subset.length;
+  scope.textContent=subset.length?subset[0].salesman+' · '+subset[0].locationName+' · '+count+'/'+subset.length:'No eligible invoices';
+};
+const head=body.closest('table').tHead;
+head.innerHTML='<tr><th aria-label="Select"></th><th>Customer</th><th>Invoice</th><th>USD</th><th>KHR</th><th aria-label="Preview"></th></tr>';
+el('closeCheckAllPage').nextElementSibling.textContent='Select all on page';
+const workspace=overlay.querySelector('.close-workspace');
+const right=overlay.querySelector('.close-right');
+const metrics=right.querySelector('.close-metrics');
+const note=el('cashRequestNote').closest('.field');
+const optional=make('details','mc-note');
+optional.append(make('summary','','Add note'),note);
+metrics.classList.add('mc-results');
+el('cashRequestError').before(optional,metrics);
+const box=el('bbSalesmanRefundBox');
+const deductions=make('details','mc-deductions');
+const status=make('span','');
+if(box){
+  const title=make('summary','','Refunds & deductions');
+  title.append(status);
+  deductions.append(title,box);
+  el('closeMethod').closest('.field').before(deductions);
+}
+const send=el('sendCashRequestBtn');
+const submit=window.sendCashRequest;
+let sending=false;
+window.sendCashRequest=async function(){
+  if(sending||!requestGroups.length)return;
+  if(requestGroups.some(g=>!groupAvailableInvoices(g).length))return alert('Selection changed. Refresh the list before closing.');
+  sending=true;
+  workspace.inert=true;
+  try{await submit();}
+  finally{
+    sending=false;
+    workspace.inert=false;
+    if(!overlay.classList.contains('hidden'))recalculateClose();
+  }
+};
+const calculate=window.recalculateClose;
+window.recalculateClose=function(...args){
+  const result=calculate(...args);
+  const available=box?.querySelectorAll('input[type=checkbox]').length||0;
+  const picked=box?.querySelectorAll('input:checked').length||0;
+  status.textContent=window.BBCashDeductionsReady?.()?(available?picked+' / '+available:'None'):'Check list';
+  if(result.blockReason && box && window.BBCashDeductionsReady?.() && picked)deductions.open=true;
+  send.disabled=sending||!requestGroups.length||!result.matched;
+  return result;
+};
+
+// Group the review table before pagination. Never merge customers by display name.
+let pool=[],customers=[],pageRows=[],expanded=new Set(),picked=new Set();
+const open=window.openCashRequest;
+window.openCashRequest=function(...args){
+  pool=[];customers=[];expanded.clear();picked.clear();
+  optional.open=false;deductions.open=false;
+  const result=open(...args);
+  workspace.scrollTop=0;
+  return result;
+};
+function initialise(){
+  pool=closeSelectedRows();
+  const byCustomer=new Map();
+  for(const row of pool){
+    const id=String(row.inv.customerId||'').trim();
+    const key=id?'customer:'+id:'invoice:'+row.key;
+    if(!byCustomer.has(key))byCustomer.set(key,[]);
+    byCustomer.get(key).push(row);
+    picked.add(row.key);
+  }
+  customers=[...byCustomer.values()];
+}
+function change(rows,checked){
+  if(sending)return;
+  // Single-invoice previews can be opened over another salesman's selection.
+  const prior=currentSelectionSignature();
+  const independent=prior && prior!==selectionSignature(pool[0].g);
+  for(const row of rows){
+    if(checked&&invoiceCanRequest(row.inv)){
+      picked.add(row.key);if(!independent)selectedGroups.add(row.key);
+    }else{
+      picked.delete(row.key);selectedGroups.delete(row.key);
+    }
+  }
+  requestGroups=pool.filter(row=>picked.has(row.key)).map(row=>row.g);
+  renderGroups();
+  renderCloseSelectedPage();
+}
+function checkState(input,rows){
+  const n=rows.filter(r=>picked.has(r.key)).length;
+  input.checked=n>0&&n===rows.length;
+  input.indeterminate=n>0&&n<rows.length;
+}
+function rowView(rows,child=false){
+  const first=rows[0], inv=first.inv, multiple=rows.length>1;
+  const tr=make('tr',child?'mc-child':'');
+  const cell=(text,cls='')=>{const td=make('td',cls,text);tr.append(td);return td;};
+  if(!rows.some(r=>picked.has(r.key)))tr.classList.add('mc-unchecked');
+  const check=make('input','select-box');
+  check.type='checkbox';check.setAttribute('aria-label','Select '+(multiple?inv.customer:inv.invoiceNo));
+  checkState(check,rows);
+  check.onchange=()=>change(rows,check.checked);
+  cell().append(check);
+  const name=cell(child?dailyCashSummaryDate(inv.invoiceDate):inv.customer||'—','mc-name');
+  name.title=name.textContent;
+  const included=rows.filter(r=>picked.has(r.key));
+  const invoice=cell(multiple?(included.length===rows.length?rows.length:included.length+'/'+rows.length)+' invoices':inv.invoiceNo||'—');
+  const sum=currency=>(multiple?included:rows).reduce((n,r)=>n+(String(r.inv.currency||'USD').toUpperCase()===currency?num(r.inv.amountPaid):0),0);
+  cell(usd(sum('USD')).replace('$',''),'mc-money');
+  cell(khr(sum('KHR')).replace('៛',''),'mc-money');
+  const action=make('button','mc-eye');
+  action.type='button';
+  if(multiple){
+    const shown=expanded.has(first.key);
+    action.textContent=shown?'−':'+';
+    action.setAttribute('aria-expanded',String(shown));
+    action.setAttribute('aria-label','Invoices for '+inv.customer);
+    action.onclick=()=>{if(shown)expanded.delete(first.key);else expanded.add(first.key);renderCloseSelectedPage();};
+    invoice.onclick=()=>action.click();
+  }else{
+    action.setAttribute('aria-label','Preview '+inv.invoiceNo);
+    action.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    action.onclick=()=>openPreview(first.key);
+    name.onclick=action.onclick;
+  }
+  cell().append(action);
+  body.append(tr);
+}
+window.toggleCloseCheckAllPage=checked=>change(pageRows,checked);
+window.setClosePage=function(page){
+  closePage=Math.min(Math.max(1,page),Math.max(1,Math.ceil(customers.length/CLOSE_PAGE_SIZE)));
+  renderCloseSelectedPage();body.closest('.close-list-wrap').scrollTop=0;
+};
+window.renderCloseSelectedPage=function(){
+  if(!pool.length)initialise();
+  if(!pool.length)return;
+  const start=(closePage-1)*CLOSE_PAGE_SIZE;
+  const page=customers.slice(start,start+CLOSE_PAGE_SIZE);
+  pageRows=page.flat();
+  body.replaceChildren();
+  for(const rows of page){
+    rowView(rows);
+    if(rows.length>1&&expanded.has(rows[0].key))rows.forEach(r=>rowView([r],true));
+  }
+  const g=pool[0].g;
+  const dates=(requestGroups.length?requestGroups:pool.map(r=>r.g)).map(x=>x.saleDate).filter(Boolean).sort();
+  const range=dates.length?dailyCashSummaryDate(dates[0])+(dates[0]===dates.at(-1)?'':' – '+dailyCashSummaryDate(dates.at(-1))):'';
+  el('cashRequestInfo').textContent=[g.salesman,g.locationName,range].filter(Boolean).join(' · ');
+  el('closeSelectedCount').textContent=picked.size+' selected';
+  checkState(el('closeCheckAllPage'),pageRows);
+  el('closePageInfo').textContent=(start+1)+'–'+(start+page.length)+' of '+customers.length+' customers';
+  const pager=el('closePagination');
+  pager.replaceChildren();
+  if(customers.length>CLOSE_PAGE_SIZE){
+    for(const step of [-1,1]){
+      const btn=make('button','page-btn',step<0?'‹':'›');
+      btn.disabled=step<0?closePage===1:start+page.length>=customers.length;
+      btn.onclick=()=>setClosePage(closePage+step);
+      pager.append(btn);
+    }
+  }
+  recalculateClose();
+};
+const close=window.closeCashRequest;
+window.closeCashRequest=function(){close();updateSelectedSummary();};
+renderGroups();
+})();

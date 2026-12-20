@@ -70,7 +70,15 @@
     const action=String(params.action||'');
     switch(action){
       case 'invoiceList': return rpc('bb_dcc_mobile_invoice_list');
-      case 'invoiceDetail': return rpc('bb_dcc_mobile_invoice_detail',{p_invoice_no:String(params.invoiceNo||'')});
+      case 'invoiceDetail': {
+        const id=String(params.invoiceId||'').trim();
+        const result=await rpc('bb_dcc_mobile_invoice_detail',{p_invoice_no:String(params.invoiceNo||'')});
+        if(!id||String(result?.invoice?.invoiceId||'')===id)return result;
+        // Paper invoice numbers can repeat. Only accept an authorized exact match.
+        const exact=await rpc('bb_dcc_invoice_detail_by_id',{p_invoice_id:id});
+        if(String(exact?.invoice?.invoiceId||'')!==id)throw Error('Invoice identity could not be confirmed.');
+        return exact;
+      }
       case 'invoiceHistoryRevision': {
         const revision=await rpc('bb_dcc_mobile_revision');
         return {success:true,revision:String(revision||'')};

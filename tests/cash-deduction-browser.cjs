@@ -12,15 +12,15 @@ async function main() {
    const original=fs.readFileSync('legacy-google-v4.7.html','utf8');
    await page.setContent(original.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''));
    await page.evaluate(mobile=>{
-    const selected=[{invoiceId:'TEST-INVOICE',locationCode:'TEST-01',salespersonStaffId:'TEST-SALE'}];
+    const selected=[{invoiceId:'TEST-INVOICE',locationCode:'TEST-01',salespersonStaffId:'TEST-SALE',currency:'KHR',amountPaid:400000,exchangeRate:4000}];
     window.selectedCloseInvoices=()=>selected;
     window.openCashRequest=()=>document.getElementById('cashRequestOverlay').classList.remove('hidden');
     window.expectedCloseUSD=()=>100;
-    window.recalculateClose=()=>{const net=window.expectedCloseUSD();document.getElementById('closeExpectedUSD').textContent=Number.isFinite(net)?'$'+net.toFixed(2):'—';};
+    window.recalculateClose=()=>{const net=window.expectedCloseUSD();document.getElementById('closeExpectedUSD').textContent=Number.isFinite(net)?'$'+net.toFixed(2):'—';return {expected:net,matched:false};};
     window.posts=[];window.apiPost=async p=>{window.posts.push(p);return {success:true}};
     window.requests=[];window.failLookup=false;window.delayed=[];
     const refunds=[{refundId:'R1',invoiceNo:'INV-1',amountUSD:5}];
-    const expenses=[{expenseId:'EXP1',description:'Fuel',date:'2026-12-19',currency:'USD',amount:10}];
+    const expenses=[{expenseId:'EXP1',description:'Fuel',date:'2026-12-19',currency:'USD',amount:10,amountUSD:10}];
     const customerRefunds=[{refundId:'CBR1',customer:'Customer',date:'2026-12-19',currency:'KHR',amount:40000}];
     const adapter={rpc(name,args){window.requests.push({name,args});return new Promise((resolve,reject)=>window.delayed.push(()=>window.failLookup?reject(Error('Synthetic connection failure')):resolve(name==='bb_salesman_mobile_deductions_available_v1'?{invoiceRefunds:refunds,expenses,customerRefunds}:name.includes('invoice_refunds')?refunds:name.includes('expense')?expenses:customerRefunds)));}};
     window[mobile?'BBDailyCashMobileAdapter':'BBDailyCashAdapter']=adapter;

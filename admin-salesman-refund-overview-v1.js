@@ -22,6 +22,8 @@ function boot(){
  const section=document.createElement('details');section.id='bbAdminRefundOverview';
  section.className='panel';section.style.cssText='margin:0 0 12px';
  section.innerHTML='<summary style="padding:11px 14px;font-size:14px;font-weight:800;cursor:pointer;color:#173b60">Salesman Cash Deductions — Admin Overview <span id="bbDeductionHeadline" style="float:right;font-size:12px;color:#775014">Loading…</span></summary><div style="border-top:1px solid #dfe6ef;padding:12px 14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><p style="font-size:12px;color:#617089;margin:0;flex:1">Both refund sources and salesman expenses. Available can be selected in a new cash close; pending close is reserved. Dates do not hide unsettled items. Read-only overview.</p><button type="button" class="btn secondary" id="bbAdminRefundRefresh">Refresh Deductions</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><select id="bbDeductionLocation" aria-label="Deduction location"><option value="">All deduction locations</option></select><select id="bbDeductionSource" aria-label="Deduction source"><option value="">All sources</option><option value="invoice">Invoice reversal refunds</option><option value="customer">Customer balance refunds</option><option value="expense">Salesman expenses</option></select><select id="bbDeductionStatus" aria-label="Deduction status"><option value="pending">Unsettled (available + pending close)</option><option value="AVAILABLE">Available only</option><option value="CLAIMED">Pending close only</option><option value="all">All history</option><option value="USED">Approved close</option><option value="REVERSED">Reversed</option></select></div><div id="bbAdminRefundRows" style="overflow-x:auto;margin-top:8px">Loading deductions…</div></div>';
+ const mobile=window.BBDailyCashMobileAdapter;
+ if(mobile)section.hidden=true;
  root.insertAdjacentElement('afterbegin',section);
  const $=id=>section.querySelector('#'+id),container=$('bbAdminRefundRows'),headline=$('bbDeductionHeadline'),refreshBtn=$('bbAdminRefundRefresh'),loc=$('bbDeductionLocation'),source=$('bbDeductionSource'),status=$('bbDeductionStatus');
  let rows=[],loaded=false,loading=false,mainLocation='';
@@ -61,8 +63,8 @@ function boot(){
   if(loading)return;
   loading=true;refreshBtn.disabled=true;headline.textContent='Refreshing…';
   try{
-   rows=normalize(await window.BBDailyCashAdapter.adminRefundOverview());loaded=true;locations();syncMainLocation();render();
-  }catch(e){loaded=false;rows=[];headline.textContent='Unavailable';container.textContent='Deduction overview unavailable: '+(e?.message||e);}
+   rows=normalize(await (mobile?mobile.rpc('bb_admin_salesman_refund_overview_v1'):window.BBDailyCashAdapter.adminRefundOverview()));loaded=true;section.hidden=false;locations();syncMainLocation();render();
+   }catch(e){if(mobile){section.hidden=true;container.replaceChildren();}loaded=false;rows=[];headline.textContent='Unavailable';container.textContent='Deduction overview unavailable: '+(e?.message||e);}
   finally{loading=false;refreshBtn.disabled=false;}
  }
  for(const control of [loc,source,status])control.addEventListener('change',render);
