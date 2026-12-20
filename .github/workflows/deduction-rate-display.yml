@@ -1,0 +1,23 @@
+name: Cash deduction rate display
+on:
+  push:
+    branches: [cash-deduction-rate-display-dev]
+    paths:
+      - 'admin-close-salesman-refunds-v1.js'
+      - 'daily-cash-collection-ar-cash-v1.js'
+      - 'tests/deduction-rate-display-browser.cjs'
+      - '.github/workflows/deduction-rate-display.yml'
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/deduction-rate-display-browser.cjs
