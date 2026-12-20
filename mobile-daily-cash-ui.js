@@ -285,7 +285,7 @@ function boot(){
  $('bbReceiptPrint').textContent='Print / PDF';
  $('bbReceiptShare').textContent='Share';
  const rotate=document.createElement('button');
- rotate.type='button';rotate.id='mcRotate';rotate.textContent='↻';rotate.title='Toggle landscape';
+ rotate.hidden=true;rotate.type='button';rotate.id='mcRotate';rotate.textContent='↻';rotate.title='Toggle landscape';
  rotate.setAttribute('aria-label','Toggle landscape');
  $('bbReceiptClose').before(rotate);
  let locked=false,generation=0,urls=[],saving=false;
@@ -311,15 +311,21 @@ function boot(){
    for(const url of urls)URL.revokeObjectURL(url);
    urls=[];$('mcSavedPages')?.remove();
  }
- new MutationObserver(()=>{
-   if(dialog.open)landscape();
-   else{release();cleanup();}
- }).observe(dialog,{attributes:true,attributeFilter:['open']});
+ let viewing=false;
+ function updateView(){
+   const detail=!!(dialog.open&&body.querySelector('#bbReceiptPaper'));
+   save.hidden=rotate.hidden=!detail;
+   if(viewing!==detail){
+     viewing=detail;
+     if(detail)landscape();else release();
+   }
+   cleanup();body.scrollTop=0;
+ }
+ const observer=new MutationObserver(updateView);
+ observer.observe(dialog,{attributes:true,attributeFilter:['open']});
+ observer.observe(body,{childList:true});
  window.addEventListener('pagehide',release);
- new MutationObserver(()=>{
-   cleanup();save.hidden=!$('bbReceiptPaper');
-   body.scrollTop=0;
- }).observe(body,{childList:true});
+ updateView();
  function notice(s){$('bbReceiptNotice').textContent=s}
  const native=location.hostname==='app.bigbrother.test';
  async function bridge(){
@@ -346,8 +352,24 @@ function boot(){
      const files=await renderPages(paper,id);
      if(!current())return;
      if(service){
-       await service.downloadMany(files);
-       if(current())notice('Saved to Pictures · '+files.length+' PNG');
+       const choose=async file=>{
+         if(!current())return;
+         notice('Choose a folder and tap Save in Android.');
+         try{
+           if(!service.isNative()||await service.save(file)!=='native')throw Error('Android file picker unavailable.');
+         }catch(error){if(current())notice('Could not open Save. '+error.message)}
+       };
+       if(files.length===1)await choose(files[0]);
+       else{
+         const pages=document.createElement('div');pages.id='mcSavedPages';
+         files.forEach((file,i)=>{
+           const btn=document.createElement('button');btn.type='button';
+           btn.textContent='Save page '+(i+1);
+           btn.onclick=async()=>{btn.disabled=true;try{await choose(file)}finally{btn.disabled=false}};
+           pages.append(btn);
+         });
+         body.before(pages);notice('Choose each PNG page to save separately.');
+       }
      }else{
        const links=document.createElement('div');links.id='mcSavedPages';
        for(const file of files){

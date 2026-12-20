@@ -15,7 +15,7 @@
     let html=await response.text();
 
     html=html.replace('<html lang="en">','<html lang="en" data-bb-dcc-compact-selection="1">');
-    const headAdd='<link rel="stylesheet" href="mobile-daily-cash.css?v=20261220-receipt2">\n<scr'+'ipt src="supabase-daily-cash-mobile-adapter.js?v=20261220-table1"></scr'+'ipt>';
+    const headAdd='<link rel="stylesheet" href="mobile-daily-cash.css?v=20261220-receipt3">\n<scr'+'ipt src="supabase-daily-cash-mobile-adapter.js?v=20261220-table1"></scr'+'ipt>';
     const headClose=html.toLowerCase().indexOf('</head>');
     if(headClose<0)throw new Error('Daily Cash source is missing </head>.');
     html=html.slice(0,headClose)+headAdd+'\n'+html.slice(headClose);
@@ -33,7 +33,7 @@
     // Keep the existing mobile DCC adapter/UX, then add combined A/R summary.
     html=html.replace('</body>','<scr'+'ipt src="daily-cash-collection-ar-cash-v1.js?v=20261220-recorded-expense-fx1"></scr'+'ipt></body>');
     html=html.replace('</body>','<scr'+'ipt src="closing-receipts-v1.js?v=20261220-recorded-expense-fx1"></scr'+'ipt></body>');
-    html=html.replace('</body>','<scr'+'ipt src="admin-salesman-refund-overview-v1.js?v=20261220-table1"></scr'+'ipt><scr'+'ipt src="mobile-daily-cash-ui.js?v=20261220-receipt2"></scr'+'ipt></body>');
+    html=html.replace('</body>','<scr'+'ipt src="admin-salesman-refund-overview-v1.js?v=20261220-table1"></scr'+'ipt><scr'+'ipt src="mobile-daily-cash-ui.js?v=20261220-receipt3"></scr'+'ipt></body>');
     document.open();document.write(html);document.close();
   }catch(error){
     console.error(error);

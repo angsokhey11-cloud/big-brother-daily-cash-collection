@@ -15,6 +15,7 @@ const fs=require('node:fs'), assert=require('node:assert/strict');
  }));
  await p.route('**/*',r=>{
   const req=r.request(),u=new URL(req.url()),f=u.pathname.split('/').pop();
+  if(f==='receivable-file-actions-v1.js'&&process.env.ADAPTER)return r.fulfill({path:process.env.ADAPTER,contentType:'application/javascript'});
   if(['app.bigbrother.test','pwa.test'].includes(u.hostname)&&/^[a-z0-9.-]+\.(html|css|js)$/.test(f)&&fs.existsSync(f))return r.fulfill({path:f});
   if(u.pathname.includes('/rest/v1/rpc/')){
     let response={
@@ -85,11 +86,31 @@ const fs=require('node:fs'), assert=require('node:assert/strict');
  if(process.env.SHOTS)await p.screenshot({path:'/tmp/rotated.png'});
  await p.setViewportSize({width:750,height:375});
  if(process.env.SHOTS)await p.screenshot({path:'/tmp/wide.png'});
- await p.evaluate(()=>{window.BBARFileActionsV1={isNative:()=>true,downloadMany:async files=>{window.saved=files.map(x=>x.size)}}});
+ await p.evaluate(real=>{
+   window.BBNativeFiles={postMessage(raw){
+     const m=JSON.parse(raw);window.saved=m;
+     this.onmessage({data:JSON.stringify({requestId:m.requestId,ok:true})});
+   }};
+   if(!real)window.BBARFileActionsV1={isNative:()=>true,save:async f=>{
+     window.saved={action:'save',files:[{type:f.type,data:await f.text()}]};return 'native';
+   }};
+ },!!process.env.ADAPTER);
  await click('#mcSaveReceipt');
- await p.waitForFunction(()=>window.saved?.[0]>5000);
+ await p.waitForFunction(()=>window.saved?.files[0].data.length>5000);
+ assert(await p.evaluate(()=>saved.action==='save'&&saved.files.length===1&&saved.files[0].type==='image/png'));
+ if(process.env.ADAPTER)assert(await p.evaluate(()=>saved.files[0].data.startsWith('iVBORw0KGgo')));
  await click('#bbReceiptClose');
+ await p.setViewportSize({width:360,height:750});
  await click('#bbClosingReceiptsBtn');
+ await p.waitForSelector('.bb-receipt-view');
+ assert.equal(await p.locator('#bbReceiptDialog.mc-wide').count(),0);
+ assert.equal(await p.locator('#mcRotate').isVisible(),false);
+ assert(await p.evaluate(()=>bbReceiptBody.scrollWidth<=bbReceiptBody.clientWidth&&document.querySelector('.bb-receipt-view').getBoundingClientRect().right<=360));
+ await click('.bb-receipt-view');
+ await p.waitForSelector('#bbReceiptDialog.mc-wide');
+ await click('#bbReceiptBack');
+ await p.waitForSelector('.bb-receipt-view');
+ assert.equal(await p.locator('#bbReceiptDialog.mc-wide').count(),0);
  await click('#bbReceiptClose');
  await click('#bbArSelectBtn');
  await click('#bbArRows input[type=checkbox]');
