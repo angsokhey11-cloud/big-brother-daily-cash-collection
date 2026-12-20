@@ -1,0 +1,21 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({headless:true});try{
+ const page=await browser.newPage({viewport:{width:1280,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.setContent('<div class="wrap"><select id="locationFilter"><option value="">All Locations</option><option value="Phnom Penh">Phnom Penh</option></select><input id="dateFrom" type="date"><table id="sales"><tbody></tbody></table></div>');
+ await page.evaluate(()=>{window.locationMap={'btb-01':'Battambang','pp-01':'Phnom Penh'};window.applyFilters=()=>{};window.loadInvoices=async()=>{};window.calls=0;window.BBDailyCashAdapter={adminRefundOverview:async()=>{window.calls++;return {success:true,rows:[{refundId:'IR1',invoiceNo:'INV-1',amount:20,currency:'USD',status:'AVAILABLE',locationCode:'PP-01',date:'2026-12-18'}],customerRefunds:[{refundId:'CBR-1',customer:'Test Customer',amount:99000,currency:'KHR',status:'AVAILABLE',locationCode:'BTB-01',date:'2026-12-17'},{refundId:'CBR-2',customer:'Reversed customer',amount:500,currency:'USD',status:'REVERSED',locationCode:'BTB-01'}],expenses:[{expenseId:'E1',description:'Fuel',amount:5,currency:'USD',status:'CLAIMED',locationCode:'PP-01'}]};}};});
+ await page.addScriptTag({path:'admin-salesman-refund-overview-v1.js'});
+ const panel=page.locator('#bbAdminRefundOverview'),head=panel.locator('#bbDeductionHeadline');
+ await head.getByText(/3 unsettled/).waitFor();assert.match(await head.textContent(),/\$25.00 · ៛99,000/);
+ assert.equal(await panel.getAttribute('open'),null);
+ await panel.locator('summary').click();await panel.getByText('Test Customer · CBR-1',{exact:true}).waitFor();
+ assert.equal(await panel.getByText('Reversed customer · CBR-2',{exact:true}).count(),0);
+ await page.getByLabel('Deduction location').selectOption('BTB-01');
+ assert.match(await head.textContent(),/1 unsettled · \$0.00 · ៛99,000/);
+ await page.locator('#dateFrom').fill('2026-12-20');await page.evaluate(()=>window.applyFilters());
+ assert.match(await head.textContent(),/៛99,000/);
+ await page.getByLabel('Deduction status').selectOption('all');await panel.getByText('Reversed customer · CBR-2',{exact:true}).waitFor();
+ await page.locator('#locationFilter').selectOption('Phnom Penh');assert.match(await head.textContent(),/2 unsettled · \$25.00 · ៛0/);
+ await page.locator('#locationFilter').selectOption('');assert.match(await head.textContent(),/3 unsettled/);
+ assert.deepEqual(errors,[]);console.log('Unified deduction overview, no cash sales, filters and native currency totals: PASS');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1});
