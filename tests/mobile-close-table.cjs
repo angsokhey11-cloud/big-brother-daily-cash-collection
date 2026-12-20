@@ -15,7 +15,7 @@ const fs=require('node:fs'), assert=require('node:assert/strict');
  }));
  await p.route('**/*',r=>{
   const req=r.request(),u=new URL(req.url()),f=u.pathname.split('/').pop();
-  if(u.hostname==='app.bigbrother.test'&&/^[a-z0-9.-]+\.(html|css|js)$/.test(f)&&fs.existsSync(f))return r.fulfill({path:f});
+  if(['app.bigbrother.test','pwa.test'].includes(u.hostname)&&/^[a-z0-9.-]+\.(html|css|js)$/.test(f)&&fs.existsSync(f))return r.fulfill({path:f});
   if(u.pathname.includes('/rest/v1/rpc/')){
     let response={
       bb_dcc_mobile_access_profile:{locations:[{locationCode:'KS',locationName:'កំពង់ស្ពឺ'}]},
@@ -23,7 +23,9 @@ const fs=require('node:fs'), assert=require('node:assert/strict');
       bb_dcc_mobile_my_state:{invoiceStates:{test5:{status:'Pending'}}},
       bb_salesman_mobile_deductions_available_v1:{invoiceRefunds:[],customerRefunds:[],expenses:[]},
       bb_admin_salesman_refund_overview_v1:{success:true,rows:[],customerRefunds:[],expenses:[]},
-      bb_dcc_mobile_invoice_detail:{invoice:data[0]},bb_dcc_closing_receipts_v1:{rows:[],success:true},
+      bb_dcc_mobile_invoice_detail:{invoice:{...data[0],items:[{productName:'Kirisu Milk 830ml',qty:5,unit:'btl'}]}},
+      bb_salesman_expense_close_details_v1:[],bb_customer_balance_refund_close_details_v1:[],
+      bb_dcc_closing_receipts_v1:{receipts:[{receiptId:'testreceipt',cashCounted:true,salesman:'EAP TI PENG',location:'KP-01',submittedBy:'Test',submittedAt:'2026-12-19T10:15:00Z',method:'Hand Cash to Accountant',salesStatus:'Approved',closingRate:4060,totalUSD:180,totalKHR:1154600,salesCashUSD:180,salesCashKHR:1154600,salesLines:Array.from({length:11},(_,i)=>({invoiceNo:'INV-'+(10708+i),customer:'Bridge Coffee',date:'2026-12-16',currency:i?'USD':'KHR',amount:i?18:1154600}))}],success:true},
       bb_sales_support_ar_cash_candidates_v1:{success:true,invoices:[{...data[0],invoiceId:'AR',outstanding:5}]},
       bb_dcc_mobile_create_request:{success:true,closeId:'testreceipt'}
     }[f];
@@ -65,6 +67,9 @@ const fs=require('node:fs'), assert=require('node:assert/strict');
  await click('.mc-child:last-child input');
  await click('#cashRequestList .mc-eye');
  assert(await p.locator('#previewOverlay').isVisible());
+ await p.setViewportSize({width:375,height:750});
+ await p.waitForSelector('#previewBody .product-chip');
+ if(process.env.SHOTS)await p.screenshot({path:'/tmp/prev.png'});
  await p.evaluate(()=>closePreview());
  await p.selectOption('#closeMethod','Deposit to Company Bank');
  assert(await p.locator('#closeTransactionId').isVisible());
@@ -75,6 +80,14 @@ const fs=require('node:fs'), assert=require('node:assert/strict');
  await click('#sendCashRequestBtn');
  await p.waitForSelector('#cashRequestOverlay',{state:'hidden'});
  assert.deepEqual(writes.map(w=>w.invoiceIds),[['test0','test1','test2']]);
+ await p.waitForSelector('#bbReceiptPaper');
+ assert(await p.locator('#bbReceiptDialog.mc-wide').count());
+ if(process.env.SHOTS)await p.screenshot({path:'/tmp/rotated.png'});
+ await p.setViewportSize({width:750,height:375});
+ if(process.env.SHOTS)await p.screenshot({path:'/tmp/wide.png'});
+ await p.evaluate(()=>{window.BBARFileActionsV1={isNative:()=>true,downloadMany:async files=>{window.saved=files.map(x=>x.size)}}});
+ await click('#mcSaveReceipt');
+ await p.waitForFunction(()=>window.saved?.[0]>5000);
  await click('#bbReceiptClose');
  await click('#bbClosingReceiptsBtn');
  await click('#bbReceiptClose');
@@ -99,6 +112,16 @@ const fs=require('node:fs'), assert=require('node:assert/strict');
  await click('#closeCheckAllPage');
  assert.equal(await val('#closeSelectedCount'),'20 selected');
  assert.equal(writes.length,1);
+ await p.goto('https://pwa.test/mobile.html?embed=1');
+ await click('#bbClosingReceiptsBtn');
+ await click('.bb-receipt-view');
+ await p.waitForSelector('#bbReceiptPaper');
+ const [download]=await Promise.all([p.waitForEvent('download'),click('#mcSaveReceipt')]);
+ assert(download.suggestedFilename().endsWith('.png'));
+ if(process.env.SHOTS)await download.saveAs('/tmp/saved.png');
+ await p.evaluate(()=>{const t=document.querySelector('.bb-receipt-lines tbody');for(let i=0;i<36;i++)t.append(t.rows[0].cloneNode(true))});
+ await click('#mcSaveReceipt');
+ await p.waitForSelector('#mcSavedPages a:nth-child(3)');
  assert.deepEqual(errors,[]);
  console.log('PASS selection scope, customer grouping, individual selection, zero guard, preview, bank fields, totals and submission IDs');
  }finally{await browser.close()}
