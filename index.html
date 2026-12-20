@@ -39,10 +39,10 @@
     html=html.replace('Invoice History · Cash Sales Only','Supabase · Cash Sales Only');
 
     html=html.replace('</body>','<scr'+'ipt src="admin-salesman-refund-overview-v1.js?v=20261220-deduction-rate2"></scr'+'ipt></body>');
-    html=html.replace('</body>','<scr'+'ipt src="admin-close-salesman-refunds-v1.js?v=20261220-deduction-rate2"></scr'+'ipt></body>');
+    html=html.replace('</body>','<scr'+'ipt src="admin-close-salesman-refunds-v1.js?v=20261220-recorded-expense-fx1"></scr'+'ipt></body>');
     // Shared sales + old A/R cash selection; load after existing refunds/close integrations.
-    html=html.replace('</body>','<scr'+'ipt src="daily-cash-collection-ar-cash-v1.js?v=20261220-deduction-rate2"></scr'+'ipt></body>');
-    html=html.replace('</body>','<scr'+'ipt src="closing-receipts-v1.js?v=20261220-deduction-rate2"></scr'+'ipt></body>');
+    html=html.replace('</body>','<scr'+'ipt src="daily-cash-collection-ar-cash-v1.js?v=20261220-recorded-expense-fx1"></scr'+'ipt></body>');
+    html=html.replace('</body>','<scr'+'ipt src="closing-receipts-v1.js?v=20261220-recorded-expense-fx1"></scr'+'ipt></body>');
     document.open();document.write(html);document.close();
   }catch(error){
     console.error(error);
