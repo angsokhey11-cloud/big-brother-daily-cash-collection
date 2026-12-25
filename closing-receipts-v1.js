@@ -159,15 +159,18 @@ async function chooseTelegram(){
  finally{deliveryBusy=false;btn.disabled=!selected}
 }
 async function renderPages(paper,id){
- const width=1680,height=1188,margin=54,inner=width-2*margin;
- const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+ // Measure rows first. The PNG follows the content, independently of A4 printing.
+ const width=1920,limit=7900,margin=42,inner=width-2*margin;
+ const commands=[];
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
  const c=canvas.getContext('2d'),files=[];
  const font=(size,bold)=>{c.font=(bold?'700 ':'400 ')+size+'px BBInter,BBKhmer,Arial,"Noto Sans Khmer",sans-serif'};
  const ink='#153454',blue='#1255a0';
  function text(s,x,y,size=19,bold=false,color=ink,align='left'){
-   font(size,bold);c.fillStyle=color;c.textAlign=align;c.fillText(s,x,y);
+   commands.push(()=>{font(size,bold);c.fillStyle=color;c.textAlign=align;c.fillText(s,x,y)});
  }
- function rect(y,h,color){c.fillStyle=color;c.fillRect(margin,y,inner,h)}
+ function box(x,y,w,h,color){commands.push(()=>{c.fillStyle=color;c.fillRect(x,y,w,h)})}
+ function rect(y,h,color){box(margin,y,inner,h,color)}
  function lines(s,w){
    let result=[],line='';
    const parts=String(s).split(/(\s+)/);
@@ -183,89 +186,103 @@ async function renderPages(paper,id){
  }
  let y;
  function start(){
-   c.fillStyle='white';c.fillRect(0,0,width,height);
-   text('BIG BROTHER',margin,65,32,true,blue);
-   text('CASH COLLECTION CLOSING RECEIPT',width-margin,65,26,true,ink,'right');
-   rect(84,3,blue);y=106;
+
+   text('BIG BROTHER',margin,49,38,true,blue);
+   text('CASH COLLECTION CLOSING RECEIPT',width-margin,59,30,true,ink,'right');
+   text('Sales & Accounting System',margin,78,20,false,'#53708b');rect(94,3,blue);y=110;
  }
- async function finish(){
-   rect(height-63,2,'#c9daeb');
-   text(id,margin,height-27,17,true);
-   text('Page '+(files.length+1),width-margin,height-27,17,false,ink,'right');
+ async function finish(more=false){
+   const height=Math.ceil(y+76);
+   canvas.width=width;canvas.height=height;
+   c.fillStyle='white';c.fillRect(0,0,width,height);
+   if(more||files.length){
+     rect(height-56,2,'#c9daeb');
+     text(id,margin,height-22,19,true);
+     text('Page '+(files.length+1),width-margin,height-22,19,false,ink,'right');
+   }
+   for(const draw of commands)draw();
+   commands.length=0;
    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
    if(!blob)throw Error('Could not create PNG.');
    files.push(new File([blob],'BIG-BROTHER-'+id+'-'+String(files.length+1).padStart(2,'0')+'.png',{type:'image/png'}));
  }
  async function space(h){
-   if(y+h>height-78){await finish();start();return true}
+   if(y+h>limit-78){await finish(true);start();return true}
    return false;
  }
  async function paragraph(s,bold=false){
-   font(19,bold);
+   font(20,bold);
    for(const line of lines(s,inner-32)){
-     await space(42);text(line,margin+12,y+29,19,bold);y+=42;
+     await space(35);text(line,margin+4,y+25,20,bold);y+=35;
    }
  }
  start();
  const groups=Array.from(paper.querySelectorAll('dl>div'));
+ const total=paper.querySelector('.bb-receipt-total');
+ const left=1080,half=left/2,tx=margin+left+10,tw=inner-left-10,top=y;
  for(let i=0;i<groups.length;i+=2){
-   font(19,true);
+   font(22,true);
    const pair=groups.slice(i,i+2).map(group=>({
      label:group.querySelector('dt').textContent,
-     parts:lines(group.querySelector('dd').textContent,inner/2-270)
+     parts:lines(group.querySelector('dd').textContent,(i+1===groups.length?left:half)-194)
    }));
-   const h=Math.max(...pair.map(g=>g.parts.length))*42;
-   await space(h);
    pair.forEach(({label,parts},j)=>{
-     const x=margin+j*inner/2;
-     text(label,x+12,y+29,18,false,'#53708b');
-     parts.forEach((line,k)=>text(line,x+255,y+29+k*42,19,true));
+     const x=margin+j*half;
+     text(label,x,y+27,21,false,'#47627b');
+     parts.forEach((line,k)=>text(line,x+174,y+27+k*35,22,true));
    });
-   y+=h;
+   y+=Math.max(...pair.map(g=>g.parts.length))*35;
  }
- const total=paper.querySelector('.bb-receipt-total');
- await space(84);y+=10;rect(y,68,'#e7f4ff');
- text(total.querySelector('strong').textContent.replace('TOTAL PHYSICAL CASH SUBMITTED','PHYSICAL CASH'),margin+14,y+43,19,true);
- total.querySelectorAll('.bb-receipt-amounts>div').forEach((d,i)=>text(d.querySelector('small').textContent+'  '+d.querySelector('b').textContent,margin+inner*(i?0.98:0.72),y+43,24,true,blue,'right'));
- y+=80;
- await paragraph(Array.from(total.querySelectorAll('.bb-receipt-splits span'),span=>span.textContent).join('      •      '));
+ font(19,false);
+ const details=Array.from(total.querySelectorAll('.bb-receipt-splits span')).flatMap(span=>lines(span.textContent,tw-40));
+ const amounts=Array.from(total.querySelectorAll('.bb-receipt-amounts>div'),d=>d.querySelector('small').textContent+'  '+d.querySelector('b').textContent);
+ font(29,true);
+ const stacked=amounts.some(t=>c.measureText(t).width>tw/2-30);
+ const offset=stacked?145:105;
+ const th=offset+details.length*30+8;
+ box(tx,top,tw,th,'#edf5ff');
+ text(total.querySelector('strong').textContent,tx+tw/2,top+32,21,true,ink,'center');
+ amounts.forEach((value,i)=>text(value,tx+tw*(stacked?0.5:i?0.75:0.25),top+75+(stacked?i*40:0),29,true,blue,'center'));
+ details.forEach((line,i)=>text(line,tx+20,top+offset+15+i*30,19));
+ y=Math.max(y,top+th)+4;
+ if(y>limit-78)throw Error('Receipt details are too long. Use Print / PDF.');
  for(const table of paper.querySelectorAll('.bb-receipt-lines table')){
    const title=table.parentElement.previousElementSibling.textContent;
-   const weights=({4:[20,39,17,24],6:[5,16,33,16,14,16],7:[5,14,23,14,17,13,14]})[table.rows[0].cells.length];
+   const weights=({4:[17,36,16,31],6:[5,16,33,16,14,16],7:[5,13,22,14,22,12,12]})[table.rows[0].cells.length];
    if(!weights)throw Error('Unsupported table. Use Print / PDF.');
    const layout=Array.from(table.rows,row=>{
-     let pos=0;const bold=row.cells[0].tagName==='TH';font(18,bold);
+     let pos=0;const bold=row.cells[0].tagName==='TH';font(22,bold);
      const cells=Array.from(row.cells,td=>{
        const w=weights.slice(pos,pos+td.colSpan).reduce((a,b)=>a+b,0)*inner/100;pos+=td.colSpan;
        return {w,right:td.classList.contains('bb-receipt-money'),parts:lines(td.innerText||td.textContent,w-24)};
      });
-     return {cells,bold,h:Math.max(...cells.map(x=>x.parts.length))*41+7};
+     return {cells,bold,h:Math.max(...cells.map(x=>x.parts.length))*34+6};
    });
    function draw(row,i){
      let x=margin;rect(y,row.h,row.bold?'#deecfb':i%2?'#f4f8fd':'#ffffff');
      for(const cell of row.cells){
-       cell.parts.forEach((s,j)=>text(s,x+(cell.right?cell.w-12:12),y+30+j*41,18,row.bold,ink,cell.right?'right':'left'));
+       cell.parts.forEach((s,j)=>text(s,x+(cell.right?cell.w-12:12),y+28+j*34,22,row.bold,ink,cell.right?'right':'left'));
        x+=cell.w;
      }
      y+=row.h;
    }
-   function heading(){text(title,margin+8,y+34,22,true,blue);y+=50;draw(layout[0],0)}
+   function heading(){text(title,margin+8,y+34,25,true,blue);y+=50;draw(layout[0],0)}
    await space(50+layout[0].h+layout[1].h);heading();
    for(let i=1;i<layout.length;i++){
      if(await space(layout[i].h))heading();
-     if(y+layout[i].h>height-78)throw Error('A row exceeds the page. Use Print / PDF.');
+     if(y+layout[i].h>limit-78)throw Error('A row exceeds the page. Use Print / PDF.');
      draw(layout[i],i);
    }
  }
  y+=12;
  for(const note of paper.querySelectorAll('.bb-receipt-note'))await paragraph(note.textContent);
- await space(90);y+=60;
+ await space(110);y+=60;
  paper.querySelectorAll('footer div').forEach((div,i)=>{
    const x=margin+inner*(i?0.75:0.25);
-   c.fillStyle='#91a9c1';c.fillRect(x-235,y,470,2);
-   text(div.textContent,x,y+26,17,false,ink,'center');
+   box(x-235,y,470,2,'#91a9c1');
+   text(div.textContent,x,y+32,21,false,ink,'center');
  });
- await finish();canvas.width=0;return files;
+ y+=40;await finish();canvas.width=0;return files;
 }
 
 async function picture(shareImage){

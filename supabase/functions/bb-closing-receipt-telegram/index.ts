@@ -57,7 +57,7 @@ export default {
      const body=new FormData();
      body.append("chat_id",target.chat);
      if(target.thread)body.append("message_thread_id",String(target.thread));
-     body.append("caption","BIG BROTHER · Cash Collection Closing Receipt\n"+id+" · "+receipt.location+" · "+receipt.salesman+"\nPage "+page+" / "+pages);
+     body.append("caption","BIG BROTHER · Cash Collection Closing Receipt\n"+id+" · "+receipt.location+" · "+receipt.salesman+(pages>1?"\nPage "+page+" / "+pages:""));
      body.append("photo",file,"receipt-"+page+".png");
      const response=await fetch("https://api.telegram.org/bot"+token+"/sendPhoto",{method:"POST",body,signal:AbortSignal.timeout(20000)});
      const result=await response.json();
