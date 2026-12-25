@@ -1,6 +1,16 @@
 import { withSupabase } from "npm:@supabase/server@1.5.3";
 
 const fail=(message:string,status=400)=>Response.json({success:false,message},{status});
+
+function sellDates(values:string[]){
+ const ds=values.map(d=>String(d||"").slice(0,10)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+ const show=(s:string)=>s.slice(8)+"-"+("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[Number(s.slice(5,7))-1])+"-"+s.slice(0,4);
+ return ds.length?show(ds[0])+(ds[0]!==ds[ds.length-1]?" to "+show(ds[ds.length-1]):""):"Unavailable";
+}
+function usd(n:number){return "$"+Number(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function khr(n:number){return Number(n).toLocaleString("en-US",{maximumFractionDigits:0})+"៛"}
+function titleEntity(caption:string){return JSON.stringify([{type:"bold",offset:0,length:caption.split("\n")[0].length}])}
+
 export default {
  fetch:withSupabase({auth:"user"},async(req,ctx)=>{
    if(req.method!=="POST")return fail("POST required",405);
@@ -64,7 +74,26 @@ export default {
      const body=new FormData();
      body.append("chat_id",target.chat);
      if(target.thread)body.append("message_thread_id",String(target.thread));
-     body.append("caption","BIG BROTHER · Cash Collection Closing Receipt\n"+id+" · "+receipt.location+" · "+receipt.salesman+(pages>1?"\nPage "+page+" / "+pages:""));
+     const dates=(receipt.salesLines||[]).map((line:{date:string})=>line.date);
+     // A/R receipt dates are collection dates. Resolve original sale dates for A/R-only receipts.
+     if(!dates.length&&receipt.arLines?.length){
+       const ids=[...new Set<string>(receipt.arLines.map((line:{invoiceId:string})=>line.invoiceId))];
+       for(let i=0;i<ids.length;i+=80){
+         const {data,error}=await db.from("invoices").select("invoice_date").in("invoice_id",ids.slice(i,i+80));
+         if(error||!data||data.length!==ids.slice(i,i+80).length)return fail("Could not verify selling dates.",409);
+         dates.push(...data.map((r:{invoice_date:string})=>r.invoice_date));
+       }
+     }
+     let place=receipt.location;
+     if(code&&(!place||place===code)){
+       const {data:l}=await db.from("locations").select("location_name").eq("location_code",code).maybeSingle();
+       place=l?.location_name||"Unavailable";
+     }
+     const caption="BIG BROTHER Daily Cash Collection\n📍Location: "+(place||"Unavailable")+
+       "\n🗓Sell Date: "+sellDates(dates)+"\n💶Cash Received in KHR: "+khr(receipt.totalKHR)+
+       "\n💶Cash Received in USD: "+usd(receipt.totalUSD)+(pages>1?"\nPage "+page+" / "+pages:"");
+     body.append("caption",caption);
+     body.append("caption_entities",titleEntity(caption));
      body.append("photo",file,"receipt-"+page+".png");
      const response=await fetch("https://api.telegram.org/bot"+token+"/sendPhoto",{method:"POST",body,signal:AbortSignal.timeout(20000)});
      const result=await response.json();
