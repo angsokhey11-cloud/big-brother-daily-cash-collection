@@ -36,8 +36,15 @@ export default {
      if(code){
        const {data:allowed}=await user.rpc("bb_has_location_access",{p_location_code:code});
        if(allowed===true){
-         const {data:route}=await db.from("bb_location_telegram_routes").select("telegram_chat_id,telegram_thread_id,topic_label").eq("location_code",code).eq("notification_type","DAILY_SALE_SUMMARY").eq("active",true).maybeSingle();
-         if(route?.telegram_chat_id)choices.push({key:"location",label:"Daily Sale group · "+receipt.location+" ("+code+")"+(route.topic_label?" · "+route.topic_label:""),chat:String(route.telegram_chat_id),thread:route.telegram_thread_id});
+         // Summary reports share stock topics. Closing receipts need a dedicated route.
+         const {data:routes,error:routeError}=await db.from("bb_location_telegram_routes")
+           .select("location_code,notification_type,telegram_chat_id,telegram_thread_id,topic_label,active")
+           .in("notification_type",["DAILY_CASH_COLLECTION","STOCK_ALLOCATION"]);
+         type Route={location_code:string,notification_type:string,telegram_chat_id:string|number,telegram_thread_id:string|number|null,topic_label:string|null,active:boolean};
+         const route=routes?.find((r:Route)=>r.notification_type==="DAILY_CASH_COLLECTION"&&r.location_code===code&&r.active);
+         const isStock=route&&routes.some((r:Route)=>r.notification_type==="STOCK_ALLOCATION"&&
+           String(r.telegram_chat_id)===String(route.telegram_chat_id)&&String(r.telegram_thread_id||0)===String(route.telegram_thread_id||0));
+         if(!routeError&&route&&!isStock&&/^-[1-9]\d*$/.test(String(route.telegram_chat_id)))choices.push({key:"location",label:"Daily Sale Cash Collection · "+receipt.location+" ("+code+")"+(route.topic_label?" · "+route.topic_label:""),chat:String(route.telegram_chat_id),thread:route.telegram_thread_id});
        }
      }
      const options=await Promise.all(choices.map(async c=>{
