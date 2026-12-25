@@ -80,8 +80,11 @@ function physicalCash(){
 }
 function cashSplit(){
  const total=physicalCash(),ar=arTotals();
- const remainingUSD=Math.round((total.USD-ar.USD)*100)/100;
- const remainingKHR=Math.round(total.KHR-ar.KHR);
+ const rate=amount($('closingRate')?.value);
+ let remainingUSD=Math.round((total.USD-ar.USD)*100)/100;
+ let remainingKHR=Math.round(total.KHR-ar.KHR);
+ if(rate>0&&remainingUSD<0){remainingKHR-=Math.round(-remainingUSD*rate);remainingUSD=0;}
+ else if(rate>0&&remainingKHR<0){remainingUSD-=Math.round(-remainingKHR/rate*100)/100;remainingKHR=0;}
  return {total,ar,remainingUSD,remainingKHR,
    shortUSD:remainingUSD<-.005,shortKHR:remainingKHR<-.000001};
 }
@@ -94,10 +97,10 @@ function updateClosePanel(){
   '<div class="bb-ar-small">Cash Sales expected (after deductions): '+(Number.isFinite(saleExpected)?fmt(saleExpected,'USD'):'Enter closing rate')+
   '<br>Old A/R expected: '+fmt(split.ar.USD,'USD')+' / '+fmt(split.ar.KHR,'KHR')+
   '<br>Physical cash counted in Actual fields: '+fmt(split.total.USD,'USD')+' / '+fmt(split.total.KHR,'KHR')+
-  '<br>Reserved for old A/R: '+fmt(split.ar.USD,'USD')+' / '+fmt(split.ar.KHR,'KHR')+
+  '<br>Old A/R invoice value: '+fmt(split.ar.USD,'USD')+' / '+fmt(split.ar.KHR,'KHR')+
   '<br><strong>Remaining for Daily Cash: '+fmt(Math.max(0,split.remainingUSD),'USD')+
   ' / '+fmt(Math.max(0,split.remainingKHR),'KHR')+'</strong></div>'+
-  '<small>Enter the FULL handover once. Old A/R is deducted from the counted amount before saving the Sales Cash request. A/R cash must be received in the invoice currency; different-currency A/R uses the normal receivable workflow.</small>';
+  '<small>Enter the FULL handover once. Verify physical amounts and exchange rate before submitting.</small>';
 }
 function validateList(){
  if(!rows().length)throw Error('Select at least one old A/R invoice.');
@@ -158,7 +161,7 @@ function mount(){
   '<button type="button" id="bbArRequestOnly" disabled>Send A/R Requests Only</button></div>'+
   '<div id="bbArMainTotals" class="bb-ar-pills"></div>'+
   '<div class="bb-ar-small" id="bbArSelectionCount">0 old A/R invoices selected</div>'+
-  '<div class="bb-ar-small">Amounts show invoice currencies. For A/R received in another physical currency, use the standard A/R request workflow so Admin can verify the exchange.</div>';
+  '<div class="bb-ar-small">Amounts use invoice currencies. Enter physical cash when closing with sales.</div>';
  bar.insertAdjacentElement('afterend',panel);
  const line=document.createElement('div');line.id='bbArCloseLines';line.hidden=true;
  $('closePagination')?.parentElement?.insertAdjacentElement('afterend',line);
@@ -235,14 +238,103 @@ async function openPicker(){
  try{await load();renderPicker();$('bbArSearch').focus();}
  catch(e){$('bbArRows').textContent='Could not load A/R: '+(e?.message||e);}
 }
+  /* Smart customer suggestions, using only the currently authorized/loaded rows.
+     Normalized matching is deliberately NOT used for customer identity or pricing. */
+  function bbCustomerSearchText(value) {
+    return String(value ?? '').normalize('NFKC').toLowerCase()
+      .replace(/[០-៩]/g, d => String(d.charCodeAt(0) - 0x17e0))
+      .replace(/\p{Cf}/gu, '')
+      .replace(/[\p{P}\p{S}\s\p{Z}]+/gu, ' ').trim();
+  }
+
+  function bbCustomerSearchParts(value) {
+    const text = bbCustomerSearchText(value);
+    return {compact:text.replace(/ /g,''), words:text ? text.split(' ') : []};
+  }
+
+  // Bounded optimal-string-alignment edit distance: insertion, deletion,
+  // substitution or adjacent transposition. Unicode code points retain Khmer marks.
+  function bbCustomerEditDistance(a, b, limit) {
+    const x = Array.from(a), y = Array.from(b);
+    if (Math.abs(x.length-y.length)>limit) return limit+1;
+    let prev2 = null, prev = Array.from({length:y.length+1}, (_,j)=>j);
+    for (let i=1;i<=x.length;i++) {
+      const row = [i];
+      let min = i;
+      for (let j=1;j<=y.length;j++) {
+        row[j]=Math.min(prev[j]+1,row[j-1]+1,prev[j-1]+(x[i-1]===y[j-1]?0:1));
+        if (i>1 && j>1 && x[i-1]===y[j-2] && x[i-2]===y[j-1]) {
+          row[j]=Math.min(row[j],prev2[j-2]+1);
+        }
+        min=Math.min(min,row[j]);
+      }
+      if (min>limit) return limit+1;
+      prev2=prev;prev=row;
+    }
+    return prev[y.length];
+  }
+
+  function bbCustomerFuzzyQuality(a,b) {
+    const n=Array.from(a).length, m=Array.from(b).length;
+    // No fuzzy matching for short input or identifiers/phone numbers.
+    if(n<5 || !/\p{L}/u.test(a) || /\p{N}/u.test(a)) return 0;
+    const limit=n>=8?2:1;
+    const d=bbCustomerEditDistance(a,b,limit);
+    const similarity=1-d/Math.max(n,m);
+    return d<=limit && similarity>=0.72 ? similarity : 0;
+  }
+
+  function bbCustomerRank(customer, query) {
+    const q=query.compact;
+    if(!q)return null;
+    const name=bbCustomerSearchParts(customer?.name);
+    const code=bbCustomerSearchParts(customer?.customerId).compact;
+    const phone=bbCustomerSearchParts(customer?.phone).compact;
+    const address=bbCustomerSearchParts(customer?.address).compact;
+    if(name.compact===q)return {score:1000,kind:'name'};
+    if(name.compact.startsWith(q))return {score:950,kind:'name'};
+    if(name.words.some(w=>w.startsWith(q)))return {score:900,kind:'name'};
+    if(name.compact.includes(q))return {score:850,kind:'name'};
+    if(query.words.length>1 && query.words.every(w=>name.words.some(n=>n.startsWith(w))))
+      return {score:875,kind:'name'};
+    if(code===q || phone===q)return {score:800,kind:'detail'};
+    if(code.startsWith(q) || phone.startsWith(q))return {score:780,kind:'detail'};
+    if(code.includes(q) || phone.includes(q))return {score:760,kind:'detail'};
+
+    let quality=bbCustomerFuzzyQuality(q,name.compact);
+    if(query.words.length===1){
+      for(const word of name.words)quality=Math.max(quality,bbCustomerFuzzyQuality(q,word));
+    }else{
+      // Reordered multi-word misspellings can match when each word has a
+      // separate plausible counterpart. Exact/prefix words anchor the match.
+      const available=name.words.slice();let total=0,matched=true,anchor=false;
+      for(const word of query.words){
+        let best=0,bestIndex=-1;
+        for(let i=0;i<available.length;i++){
+          const value=available[i];
+          const score=value===word?1:value.startsWith(word)?0.99:bbCustomerFuzzyQuality(word,value);
+          if(score>best){best=score;bestIndex=i;}
+        }
+        if(bestIndex<0){matched=false;break;}
+        if(best>=0.99)anchor=true;
+        total+=best;available.splice(bestIndex,1);
+      }
+      if(matched&&anchor)quality=Math.max(quality,total/query.words.length);
+    }
+    if(quality>0)return {score:600+Math.round(quality*100),kind:'fuzzy'};
+    if(address.includes(q))return {score:400,kind:'address'};
+    return null;
+  }
 function renderPicker(){
  const host=$('bbArRows');if(!host)return;
  const query=String($('bbArSearch')?.value||'').trim().toLowerCase();
  const locationFilter=String($('bbArLocationFilter')?.value||'');
- const matches=available.filter(x=>(!locationFilter||x.locationCode===locationFilter)&&(
-  !query||[x.invoiceNo,x.customer,x.customerId,x.locationCode,x.locationName,x.invoiceDate]
-  .some(y=>String(y||'').toLowerCase().includes(query))
- ));
+ const q=bbCustomerSearchParts(query);
+ const matches=available.filter(x=>!locationFilter||x.locationCode===locationFilter).map(x=>{
+   const score=!q.compact?1:Math.max(bbCustomerRank({name:x.customer,customerId:x.customerId,phone:x.invoiceNo},q)?.score||0,
+     [x.locationName,x.locationCode,x.invoiceDate].some(y=>bbCustomerSearchParts(y).compact.includes(q.compact))?500:0);
+   return {x,score};
+ }).filter(r=>r.score).sort((a,b)=>b.score-a.score).map(r=>r.x);
  const subset=matches.slice(0,70);
  host.innerHTML=(!subset.length?'<div class="bb-ar-small">No eligible outstanding receivables at this location/search.</div>':
  subset.map(x=>{
@@ -273,11 +365,12 @@ async function submit(withSales){
   if(withSales&&!ids.length)throw Error('Select Cash Sale invoices before sending the combined request.');
   if(ids.length&&$('closeMethod')?.value!=='Hand Cash to Accountant')
    throw Error('Mixed Daily Cash + A/R must use Hand Cash to Accountant. Bank deposits use the existing separate workflow.');
+  if(ids.length)window.recalculateClose();
   const allocation=cashSplit();
   if(ids.length){
    const calc=window.recalculateClose();
    if(allocation.shortUSD||allocation.shortKHR)
-     throw Error('Counted cash must cover the old A/R amount in the SAME currency as its invoices. Enter ALL collected Sales + A/R cash in the Actual USD/KHR fields.');
+     throw Error('Insufficient physical cash for old A/R. Enter ALL collected Sales + A/R cash in the Actual USD/KHR fields.');
    if(calc?.blockReason)throw Error(calc.blockReason);
    if(!calc?.matched)
      throw Error('Total physical cash must match Sales Cash (after deductions) + Old A/R. Check counted USD/KHR and closing rate.');
@@ -293,6 +386,7 @@ async function submit(withSales){
   if(!window.crypto?.randomUUID)throw Error('Secure request identifier unavailable; refresh the workspace.');
   const salePayload=ids.length?{
    invoiceIds:ids,closeMethod:'Hand Cash to Accountant',
+   physicalUSD:allocation.total.USD,physicalKHR:allocation.total.KHR,
    actualCashUSD:Math.max(0,allocation.remainingUSD),actualCashKHR:Math.max(0,allocation.remainingKHR),
    closingRate:amount($('closingRate')?.value),
    refundIds:[...document.querySelectorAll('#bbRefundChoices input:checked')].map(x=>x.value),
@@ -300,6 +394,7 @@ async function submit(withSales){
    customerRefundIds:[...document.querySelectorAll('#bbCustomerRefundChoices input:checked')].map(x=>x.value),
    note:String($('cashRequestNote')?.value||'').trim()
   }:{invoiceIds:[]};
+  if(ids.length&&amount($('closingRate').value)>0&&!confirm('Verify physical cash: '+fmt(allocation.total.USD,'USD')+' + '+fmt(allocation.total.KHR,'KHR')+' at '+$('closingRate').value+' KHR/USD. Submit for review?'))return;
   const arEntries=rows().map(r=>({invoiceId:r.invoiceId,amount:r.amount}));
   const signature=JSON.stringify({sales:salePayload,arEntries});
   if(signature!==pendingSignature){pendingSignature=signature;pendingToken=crypto.randomUUID();}
@@ -387,7 +482,7 @@ window.recalculateClose=function(...args){
  $('closeExpectedUSD').textContent=missingRate?'Enter closing rate':Number.isFinite(expected)?fmt(expected,'USD'):'Loading deductions…';
  $('closeActualEquivalent').textContent=counted.KHR>0&&!(rate>0)?'Enter closing rate':fmt(counted.USD+(counted.KHR>0?counted.KHR/rate:0),'USD');
  $('closeDifference').textContent=!Number.isFinite(diff)?'—':(diff>=0?'+':'-')+fmt(Math.abs(diff),'USD');
- $('closeMatchStatus').textContent=missingRate?'ENTER EXCHANGE RATE':base.blockReason?(window.BBCashDeductionsReady?.()?'CHECK CASH CURRENCY':'LOADING DEDUCTIONS'):
+ $('closeMatchStatus').textContent=missingRate&&!counted.USD&&!counted.KHR?'ENTER CASH':missingRate?'CHECK CASH / RATE':base.blockReason?(window.BBCashDeductionsReady?.()?'CHECK CASH CURRENCY':'LOADING DEDUCTIONS'):
   split.shortUSD||split.shortKHR?'SHORT A/R CASH':matched?'MATCHED ✓':'NOT MATCHED';
  $('closeMatchStatus').style.color=matched?'#198754':'#c93c46';
  const card=$('closeResultCard');if(card){

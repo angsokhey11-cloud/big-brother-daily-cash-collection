@@ -43,7 +43,7 @@ function rateInputs(){
  const actualUSD=Number($('actualCashUSD')?.value||0),actualKHR=Number($('actualCashKHR')?.value||0);
  const remainingUSD=Math.round((gross()-refundTotal()-expenseEquivalent()-r.USD+Number(ar.USD||0)-actualUSD)*1000000)/1000000;
  const remainingKHR=actualKHR-Number(ar.KHR||0)+r.KHR;
- const possible=ready&&actualKHR>0&&actualKHR>=Number(ar.KHR||0)&&actualUSD>=Number(ar.USD||0)&&remainingUSD>0.000001&&remainingKHR>0&&Number.isFinite(remainingUSD);
+ const possible=ready&&(actualKHR>0||actualUSD>0)&&Math.abs(remainingUSD)>0.000001&&remainingKHR*remainingUSD>0&&Number.isFinite(remainingUSD);
  return {actualKHR,remainingUSD,remainingKHR,rate:possible?remainingKHR/remainingUSD:NaN};
 }
 function autoRate(){
@@ -69,7 +69,7 @@ function display(){
  const r=customerRefundTotals();
  if($('bbCustomerRefundDeduct'))$('bbCustomerRefundDeduct').textContent=native(r.USD,'USD')+' · '+native(r.KHR,'KHR');
  if($('bbRefundNet'))$('bbRefundNet').textContent=usd(gross()-refundTotal()-expenseEquivalent()-customerRefundEquivalent());
- const issue=checkDeductions(),msg=$('bbCashDeductionNotice');if(msg){msg.textContent=[issue.missingRate?'Enter the closing exchange rate to calculate net cash.':'',issue.currencyMessage,issue.expenseMessage,issue.excess].filter(Boolean).join(' ');msg.hidden=!msg.textContent;}
+ const issue=checkDeductions(),msg=$('bbCashDeductionNotice');if(msg){msg.textContent=[issue.missingRate?'Enter counted cash to calculate the rate.':'',issue.currencyMessage,issue.expenseMessage,issue.excess].filter(Boolean).join(' ');msg.hidden=!msg.textContent;}
 }
 const box=document.createElement('div');
 box.id='bbSalesmanRefundBox';box.className='field';box.style.cssText='padding:12px;margin:10px 0;border:1px solid #cadced;border-radius:9px;background:#f5faff';

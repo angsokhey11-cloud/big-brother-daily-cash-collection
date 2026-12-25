@@ -67,7 +67,8 @@ function renderReceipt(r){
  $('bbReceiptBody').innerHTML='<article id="bbReceiptPaper"><header><div><h1>BIG BROTHER</h1><p>Sales &amp; Accounting System</p></div><h2>CASH COLLECTION CLOSING RECEIPT</h2></header>'+
  '<div class="bb-receipt-overview"><dl>'+meta.map(x=>'<div><dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd></div>').join('')+'</dl>'+
  '<section class="bb-receipt-total"><strong>'+(r.cashCounted?'TOTAL PHYSICAL CASH SUBMITTED':'TOTAL A/R CASH REQUESTED')+'</strong><div class="bb-receipt-amounts"><div><small>USD</small><b>'+money(r.totalUSD,'USD')+'</b></div><div><small>KHR</small><b>'+money(r.totalKHR,'KHR')+'</b></div></div>'+
- '<div class="bb-receipt-splits"><span>Counted sales cash: <b>'+money(r.salesCashUSD,'USD')+' · '+money(r.salesCashKHR,'KHR')+'</b></span><span>Old A/R cash: <b>'+money(r.arUSD,'USD')+' · '+money(r.arKHR,'KHR')+'</b></span>'+
+ '<div class="bb-receipt-splits"><span>Sales cash allocation: <b>'+money(r.salesCashUSD,'USD')+' · '+money(r.salesCashKHR,'KHR')+'</b></span><span>Old A/R invoice value: <b>'+money(r.arUSD,'USD')+' · '+money(r.arKHR,'KHR')+'</b></span>'+
+ (r.arPhysicalUSD!=null?'<span>A/R cash allocation: '+money(r.arPhysicalUSD,'USD')+' · '+money(r.arPhysicalKHR,'KHR')+'</span>':'')+
  (Number(r.refundUSD)>0?'<span>Salesman refund deduction: '+money(r.refundUSD,'USD')+'</span>':'')+
  (Number(r.closingRate)>0?'<span>Closing rate: '+esc(r.closingRate)+' KHR / USD</span>':'')+
  (r.method==='Deposit to Company Bank'?'<span>Bank deposit: '+money(r.bankDepositUSD,'USD')+' (not a cash handover)</span>':'')+'</div></section></div>'+
@@ -106,23 +107,164 @@ async function share(){
  try{if(navigator.share)await navigator.share({title:'BIG BROTHER '+selected.receiptId,text});else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);notice('Receipt copied. Paste into Telegram or your preferred app.')}else throw Error('Copy is unavailable');}
  catch(e){if(e?.name==='AbortError')return;if(!valid())return;const ta=document.createElement('textarea');ta.value=text;ta.readOnly=true;ta.style.width='100%';ta.rows=8;$('bbReceiptBody').prepend(ta);ta.focus();ta.select();notice('Select and copy the receipt text to share.')}
 }
+async function renderPages(paper,id){
+ const width=1680,height=1188,margin=54,inner=width-2*margin;
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+ const c=canvas.getContext('2d'),files=[];
+ const font=(size,bold)=>{c.font=(bold?'700 ':'400 ')+size+'px BBInter,BBKhmer,Arial,"Noto Sans Khmer",sans-serif'};
+ const ink='#153454',blue='#1255a0';
+ function text(s,x,y,size=19,bold=false,color=ink,align='left'){
+   font(size,bold);c.fillStyle=color;c.textAlign=align;c.fillText(s,x,y);
+ }
+ function rect(y,h,color){c.fillStyle=color;c.fillRect(margin,y,inner,h)}
+ function lines(s,w){
+   let result=[],line='';
+   const parts=String(s).split(/(\s+)/);
+   for(const part of parts){
+     if(c.measureText(line+part).width>w&&line){result.push(line.trim());line='';}
+     if(c.measureText(part).width<=w)line+=part;
+     else for(const ch of (typeof Intl.Segmenter==="function"?Array.from(new Intl.Segmenter("km").segment(part),x=>x.segment):Array.from(part))){
+       if(c.measureText(line+ch).width>w){result.push(line);line='';}
+       line+=ch;
+     }
+   }
+   return [...result,line.trim()];
+ }
+ let y;
+ function start(){
+   c.fillStyle='white';c.fillRect(0,0,width,height);
+   text('BIG BROTHER',margin,65,32,true,blue);
+   text('CASH COLLECTION CLOSING RECEIPT',width-margin,65,26,true,ink,'right');
+   rect(84,3,blue);y=106;
+ }
+ async function finish(){
+   rect(height-63,2,'#c9daeb');
+   text(id,margin,height-27,17,true);
+   text('Page '+(files.length+1),width-margin,height-27,17,false,ink,'right');
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+   if(!blob)throw Error('Could not create PNG.');
+   files.push(new File([blob],'BIG-BROTHER-'+id+'-'+String(files.length+1).padStart(2,'0')+'.png',{type:'image/png'}));
+ }
+ async function space(h){
+   if(y+h>height-78){await finish();start();return true}
+   return false;
+ }
+ async function paragraph(s,bold=false){
+   font(19,bold);
+   for(const line of lines(s,inner-32)){
+     await space(42);text(line,margin+12,y+29,19,bold);y+=42;
+   }
+ }
+ start();
+ const groups=Array.from(paper.querySelectorAll('dl>div'));
+ for(let i=0;i<groups.length;i+=2){
+   font(19,true);
+   const pair=groups.slice(i,i+2).map(group=>({
+     label:group.querySelector('dt').textContent,
+     parts:lines(group.querySelector('dd').textContent,inner/2-270)
+   }));
+   const h=Math.max(...pair.map(g=>g.parts.length))*42;
+   await space(h);
+   pair.forEach(({label,parts},j)=>{
+     const x=margin+j*inner/2;
+     text(label,x+12,y+29,18,false,'#53708b');
+     parts.forEach((line,k)=>text(line,x+255,y+29+k*42,19,true));
+   });
+   y+=h;
+ }
+ const total=paper.querySelector('.bb-receipt-total');
+ await space(84);y+=10;rect(y,68,'#e7f4ff');
+ text(total.querySelector('strong').textContent.replace('TOTAL PHYSICAL CASH SUBMITTED','PHYSICAL CASH'),margin+14,y+43,19,true);
+ total.querySelectorAll('.bb-receipt-amounts>div').forEach((d,i)=>text(d.querySelector('small').textContent+'  '+d.querySelector('b').textContent,margin+inner*(i?0.98:0.72),y+43,24,true,blue,'right'));
+ y+=80;
+ await paragraph(Array.from(total.querySelectorAll('.bb-receipt-splits span'),span=>span.textContent).join('      •      '));
+ for(const table of paper.querySelectorAll('.bb-receipt-lines table')){
+   const title=table.parentElement.previousElementSibling.textContent;
+   const weights=({4:[20,39,17,24],6:[5,16,33,16,14,16],7:[5,14,23,14,17,13,14]})[table.rows[0].cells.length];
+   if(!weights)throw Error('Unsupported table. Use Print / PDF.');
+   const layout=Array.from(table.rows,row=>{
+     let pos=0;const bold=row.cells[0].tagName==='TH';font(18,bold);
+     const cells=Array.from(row.cells,td=>{
+       const w=weights.slice(pos,pos+td.colSpan).reduce((a,b)=>a+b,0)*inner/100;pos+=td.colSpan;
+       return {w,right:td.classList.contains('bb-receipt-money'),parts:lines(td.innerText||td.textContent,w-24)};
+     });
+     return {cells,bold,h:Math.max(...cells.map(x=>x.parts.length))*41+7};
+   });
+   function draw(row,i){
+     let x=margin;rect(y,row.h,row.bold?'#deecfb':i%2?'#f4f8fd':'#ffffff');
+     for(const cell of row.cells){
+       cell.parts.forEach((s,j)=>text(s,x+(cell.right?cell.w-12:12),y+30+j*41,18,row.bold,ink,cell.right?'right':'left'));
+       x+=cell.w;
+     }
+     y+=row.h;
+   }
+   function heading(){text(title,margin+8,y+34,22,true,blue);y+=50;draw(layout[0],0)}
+   await space(50+layout[0].h+layout[1].h);heading();
+   for(let i=1;i<layout.length;i++){
+     if(await space(layout[i].h))heading();
+     if(y+layout[i].h>height-78)throw Error('A row exceeds the page. Use Print / PDF.');
+     draw(layout[i],i);
+   }
+ }
+ y+=12;
+ for(const note of paper.querySelectorAll('.bb-receipt-note'))await paragraph(note.textContent);
+ await space(90);y+=60;
+ paper.querySelectorAll('footer div').forEach((div,i)=>{
+   const x=margin+inner*(i?0.75:0.25);
+   c.fillStyle='#91a9c1';c.fillRect(x-235,y,470,2);
+   text(div.textContent,x,y+26,17,false,ink,'center');
+ });
+ await finish();canvas.width=0;return files;
+}
+
+async function picture(shareImage){
+ const record=selected,paper=$('bbReceiptPaper');
+ if(!record||!valid()||!paper)return;
+ const current=()=>valid()&&selected===record&&paper===$('bbReceiptPaper');
+ try{
+   notice('Preparing PNG…');await document.fonts.ready;
+   const files=await renderPages(paper,record.receiptId.replace(/[^a-zA-Z0-9_-]/g,'_'));
+   if(!current())return;
+   if(shareImage&&navigator.canShare?.({files})){
+     try{await navigator.share({files,title:'BIG BROTHER '+record.receiptId});if(current())notice('');return}
+     catch(e){if(e.name==='AbortError')throw e}
+   }
+   if(shareImage&&files.length===1&&navigator.clipboard?.write&&window.ClipboardItem){
+     try{await navigator.clipboard.write([new ClipboardItem({'image/png':files[0]})]);if(current())notice('Picture copied. Paste it into your Telegram chat.');return}catch{}
+   }
+   if(!current())return;
+   if(shareImage&&$('mcSaveReceipt')){$('mcSaveReceipt').click();return}
+   notice(shareImage?'Attach the saved PNG files in Telegram. ':'PNG ready. ');
+   files.forEach((f,i)=>{
+     const a=document.createElement('a');a.download=f.name;a.href=URL.createObjectURL(f);a.textContent=' Page '+(i+1)+' ';
+     $('bbReceiptNotice').append(a);if(i===0)a.click();
+     setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},300000);
+   });
+ }catch(e){if(current())notice(e.name==='AbortError'?'':e.message)}
+}
 function boot(){
  const anchor=$('dailyCashSummaryBtn');if(!anchor||$('bbReceiptDialog'))return;
  const entry=document.createElement('button');entry.type='button';entry.className='btn secondary';entry.textContent='Closing Receipts';entry.id='bbClosingReceiptsBtn';anchor.before(entry);
  entry.onclick=()=>{$('bbReceiptSearch').value='';void list(true)};
  const d=document.createElement('dialog');d.id='bbReceiptDialog';
- d.innerHTML='<div class="bb-receipt-shell"><div class="bb-receipt-head"><h2 id="bbReceiptTitle">Closing Receipts</h2><button type="button" id="bbReceiptBack" hidden>Back</button><button type="button" id="bbReceiptRefresh">Refresh</button><button type="button" id="bbReceiptPrint" hidden>Print / Save PDF</button><button type="button" id="bbReceiptShare" hidden>Share / Copy</button><button type="button" id="bbReceiptClose">Close</button></div><div id="bbReceiptNotice" role="status"></div><input id="bbReceiptSearch" type="search" placeholder="Search receipt, salesman or location"><div id="bbReceiptBody"></div><button type="button" id="bbReceiptMore" hidden>Load next 50</button></div>';
+ d.innerHTML='<div class="bb-receipt-shell"><div class="bb-receipt-head"><h2 id="bbReceiptTitle">Closing Receipts</h2><button type="button" id="bbReceiptBack" hidden>Back</button><button type="button" id="bbReceiptRefresh">Refresh</button><button type="button" id="bbReceiptPrint" hidden>Print / Save PDF</button><button type="button" id="bbReceiptShare" hidden>Share to Telegram</button><button type="button" id="bbReceiptClose">Close</button></div><div id="bbReceiptNotice" role="status"></div><input id="bbReceiptSearch" type="search" placeholder="Search receipt, salesman or location"><div id="bbReceiptBody"></div><button type="button" id="bbReceiptMore" hidden>Load next 50</button></div>';
  document.body.append(d);
  const css=document.createElement('style');css.textContent=
- '#bbReceiptDialog{box-sizing:border-box;width:90vw;height:90dvh;max-width:none;max-height:90dvh;margin:auto;inset:0;padding:0;border:1px solid #bfd0e3;border-radius:12px;color:#173b60;background:#fff;box-shadow:0 18px 60px #173b6050}#bbReceiptDialog::backdrop{background:#112d4990}#bbReceiptDialog [hidden]{display:none!important}.bb-receipt-shell{display:flex;flex-direction:column;box-sizing:border-box;height:100%;max-height:100%;gap:8px;padding:12px;min-width:0;min-height:0}.bb-receipt-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.bb-receipt-head h2{font-size:17px;flex:1;margin:0}#bbReceiptDialog button{border:1px solid #b8cde3;border-radius:7px;background:#f3f8fe;color:#174579;min-height:32px;padding:6px 10px;cursor:pointer;font-weight:700}#bbReceiptDialog button:disabled{opacity:.5}#bbReceiptSearch{padding:10px;border:1px solid #bdcede;border-radius:7px;width:100%}#bbReceiptNotice{font-size:12px;color:#415f7a}#bbReceiptBody{overflow:auto;min-height:0;flex:1}.bb-receipt-table{overflow:auto}#bbReceiptDialog .bb-receipt-table table{width:100%;min-width:0!important;border-collapse:collapse;font-size:12px}#bbReceiptDialog .bb-receipt-history table{table-layout:fixed}#bbReceiptDialog .bb-receipt-table th,#bbReceiptDialog .bb-receipt-table td{white-space:normal;overflow-wrap:anywhere}#bbReceiptDialog .bb-receipt-action{white-space:nowrap;text-align:center}#bbReceiptDialog .bb-receipt-view{background:#225bc0;color:#fff;border-color:#225bc0;max-width:100%;padding:6px 10px}.bb-receipt-table th,.bb-receipt-table td{text-align:left;padding:9px 7px;border-bottom:1px solid #dce5ef;vertical-align:top}.bb-receipt-table th{background:#edf4fa}.bb-receipt-table small{display:block;color:#536e88;font-size:11px;margin-top:3px}#bbReceiptPaper{box-sizing:border-box;width:100%;max-width:none;margin:auto;padding:8px 12px;color:#152e46}#bbReceiptPaper header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #b8c8d8;padding-bottom:6px}#bbReceiptPaper h1{font-size:21px;margin:0}#bbReceiptPaper header p{font-size:11px;margin:2px 0 0}#bbReceiptPaper h2{font-size:17px;margin:0}#bbReceiptPaper h3{font-size:14px;margin:9px 0 4px}#bbReceiptPaper h3 span{font-size:11px;font-weight:400;color:#536e88}.bb-receipt-overview{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start;margin:8px 0}#bbReceiptPaper dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;font-size:12px;margin:0}#bbReceiptPaper dl>div{min-width:0;display:grid;grid-template-columns:minmax(68px,auto) minmax(0,1fr);gap:6px;align-items:start}#bbReceiptPaper dd{margin:0;overflow-wrap:anywhere;font-weight:600}#bbReceiptPaper dt{color:#536e88}.bb-receipt-splits{font-size:11px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 12px;text-align:left;padding-top:5px}.bb-receipt-total{border:1px solid #b8cde3;padding:7px 10px;text-align:center;background:#edf5fd;border-radius:8px;font-size:11px}.bb-receipt-amounts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0}.bb-receipt-amounts small{display:block;color:#536e88;font-size:10px}.bb-receipt-amounts b{font-size:21px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#bbReceiptDialog .bb-receipt-lines table{table-layout:fixed}#bbReceiptDialog .bb-receipt-lines th,#bbReceiptDialog .bb-receipt-lines td{padding:4px 7px;line-height:1.3;vertical-align:middle;font-size:12px}#bbReceiptDialog .bb-receipt-money{text-align:right;font-variant-numeric:tabular-nums}.bb-receipt-subtotal th{background:#edf4fa}.bb-receipt-note{font-size:11px;color:#526d83;margin:7px 0}#bbReceiptPaper footer{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:24px;text-align:center;font-size:12px}#bbReceiptPaper footer div{border-top:1px solid #879cad;padding-top:4px}@media(max-width:1000px){.bb-receipt-overview{grid-template-columns:1fr}#bbReceiptPaper dl{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){#bbReceiptDialog{width:96vw;height:94dvh;max-height:94dvh}#bbReceiptPaper dl{grid-template-columns:1fr}#bbReceiptDialog .bb-receipt-lines table{min-width:540px!important}.bb-receipt-head h2{flex-basis:100%}#bbReceiptDialog .bb-receipt-history table{min-width:560px!important}#bbReceiptDialog .bb-receipt-history th:last-child,#bbReceiptDialog .bb-receipt-history td:last-child{position:sticky;right:0;background:#fff;box-shadow:-3px 0 4px #173b6010}#bbReceiptDialog .bb-receipt-history th:last-child{background:#edf4fa}#bbReceiptPaper{padding:6px}}@media print{body.bb-receipt-print> *:not(#bbReceiptDialog){display:none!important}body.bb-receipt-print{margin:0!important;padding:0!important;background:white!important}body.bb-receipt-print #bbReceiptDialog{display:block!important;position:static!important;inset:auto!important;max-height:none!important;height:auto!important;width:100%!important;margin:0!important;border:0!important;box-shadow:none!important;overflow:visible!important}body.bb-receipt-print #bbReceiptDialog::backdrop{background:transparent!important}body.bb-receipt-print .bb-receipt-shell,body.bb-receipt-print #bbReceiptBody{height:auto!important;max-height:none!important;overflow:visible!important;display:block!important;padding:0!important}body.bb-receipt-print .bb-receipt-head,body.bb-receipt-print #bbReceiptNotice,body.bb-receipt-print #bbReceiptSearch,body.bb-receipt-print #bbReceiptMore{display:none!important}body.bb-receipt-print .bb-receipt-table{overflow:visible!important}body.bb-receipt-print .bb-receipt-table table{min-width:0!important}body.bb-receipt-print tr{break-inside:avoid}body.bb-receipt-print #bbReceiptPaper{width:100%!important;max-width:none!important;padding:0!important}body.bb-receipt-print .bb-receipt-overview{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)!important}body.bb-receipt-print #bbReceiptPaper dl{grid-template-columns:repeat(2,minmax(0,1fr))!important}body.bb-receipt-print .bb-receipt-lines table{min-width:0!important}body.bb-receipt-print thead{display:table-header-group}body.bb-receipt-print .bb-receipt-overview,body.bb-receipt-print footer{break-inside:avoid}}';
+ '#bbReceiptDialog{box-sizing:border-box;width:90vw;height:90dvh;max-width:none;max-height:90dvh;margin:auto;inset:0;padding:0;border:1px solid #bfd0e3;border-radius:12px;color:#173b60;background:#fff;box-shadow:0 18px 60px #173b6050}#bbReceiptDialog::backdrop{background:#112d4990}#bbReceiptDialog [hidden]{display:none!important}.bb-receipt-shell{display:flex;flex-direction:column;box-sizing:border-box;height:100%;max-height:100%;gap:8px;padding:12px;min-width:0;min-height:0}.bb-receipt-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.bb-receipt-head h2{font-size:17px;flex:1;margin:0}#bbReceiptDialog button{border:1px solid #b8cde3;border-radius:7px;background:#f3f8fe;color:#174579;min-height:32px;padding:6px 10px;cursor:pointer;font-weight:700}#bbReceiptDialog button:disabled{opacity:.5}#bbReceiptSearch{padding:10px;border:1px solid #bdcede;border-radius:7px;width:100%}#bbReceiptNotice{font-size:12px;color:#415f7a}#bbReceiptBody{overflow:auto;min-height:0;flex:1}.bb-receipt-table{overflow:auto}#bbReceiptDialog .bb-receipt-table table{width:100%;min-width:0!important;border-collapse:collapse;font-size:12px}#bbReceiptDialog .bb-receipt-history table{table-layout:fixed}#bbReceiptDialog .bb-receipt-table th,#bbReceiptDialog .bb-receipt-table td{white-space:normal;overflow-wrap:anywhere}#bbReceiptDialog .bb-receipt-action{white-space:nowrap;text-align:center}#bbReceiptDialog .bb-receipt-view{background:#225bc0;color:#fff;border-color:#225bc0;max-width:100%;padding:6px 10px}.bb-receipt-table th,.bb-receipt-table td{text-align:left;padding:9px 7px;border-bottom:1px solid #dce5ef;vertical-align:top}.bb-receipt-table th{background:#edf4fa}.bb-receipt-table small{display:block;color:#536e88;font-size:11px;margin-top:3px}#bbReceiptPaper{box-sizing:border-box;width:100%;max-width:none;margin:auto;padding:8px 12px;color:#152e46}#bbReceiptPaper header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #b8c8d8;padding-bottom:6px}#bbReceiptPaper h1{font-size:29.4px;margin:0}#bbReceiptPaper header p{font-size:15.4px;margin:2px 0 0}#bbReceiptPaper h2{font-size:23.8px;margin:0}#bbReceiptPaper h3{font-size:19.6px;margin:9px 0 4px}#bbReceiptPaper h3 span{font-size:15.4px;font-weight:400;color:#536e88}.bb-receipt-overview{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start;margin:8px 0}#bbReceiptPaper dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;font-size:16.8px;margin:0}#bbReceiptPaper dl>div{min-width:0;display:grid;grid-template-columns:minmax(68px,auto) minmax(0,1fr);gap:6px;align-items:start}#bbReceiptPaper dd{margin:0;overflow-wrap:anywhere;font-weight:600}#bbReceiptPaper dt{color:#536e88}.bb-receipt-splits{font-size:15.4px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 12px;text-align:left;padding-top:5px}.bb-receipt-total{border:1px solid #b8cde3;padding:7px 10px;text-align:center;background:#edf5fd;border-radius:8px;font-size:15.4px}.bb-receipt-amounts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0}.bb-receipt-amounts small{display:block;color:#536e88;font-size:14.0px}.bb-receipt-amounts b{font-size:25.2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#bbReceiptDialog .bb-receipt-lines table{table-layout:fixed}#bbReceiptDialog .bb-receipt-lines th,#bbReceiptDialog .bb-receipt-lines td{padding:4px 7px;line-height:1.3;vertical-align:middle;font-size:16.8px}#bbReceiptDialog .bb-receipt-money{text-align:right;font-variant-numeric:tabular-nums}.bb-receipt-subtotal th{background:#edf4fa}.bb-receipt-note{font-size:15.4px;color:#526d83;margin:7px 0}#bbReceiptPaper footer{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:24px;text-align:center;font-size:16.8px}#bbReceiptPaper footer div{border-top:1px solid #879cad;padding-top:4px}@media(max-width:1000px){.bb-receipt-overview{grid-template-columns:1fr}#bbReceiptPaper dl{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){#bbReceiptDialog{width:96vw;height:94dvh;max-height:94dvh}#bbReceiptPaper dl{grid-template-columns:1fr}#bbReceiptDialog .bb-receipt-lines table{min-width:540px!important}.bb-receipt-head h2{flex-basis:100%}#bbReceiptDialog .bb-receipt-history table{min-width:560px!important}#bbReceiptDialog .bb-receipt-history th:last-child,#bbReceiptDialog .bb-receipt-history td:last-child{position:sticky;right:0;background:#fff;box-shadow:-3px 0 4px #173b6010}#bbReceiptDialog .bb-receipt-history th:last-child{background:#edf4fa}#bbReceiptPaper{padding:6px}}@media print{body.bb-receipt-print> *:not(#bbReceiptDialog){display:none!important}body.bb-receipt-print{margin:0!important;padding:0!important;background:white!important}body.bb-receipt-print #bbReceiptDialog{display:block!important;position:static!important;inset:auto!important;max-height:none!important;height:auto!important;width:100%!important;margin:0!important;border:0!important;box-shadow:none!important;overflow:visible!important}body.bb-receipt-print #bbReceiptDialog::backdrop{background:transparent!important}body.bb-receipt-print .bb-receipt-shell,body.bb-receipt-print #bbReceiptBody{height:auto!important;max-height:none!important;overflow:visible!important;display:block!important;padding:0!important}body.bb-receipt-print .bb-receipt-head,body.bb-receipt-print #bbReceiptNotice,body.bb-receipt-print #bbReceiptSearch,body.bb-receipt-print #bbReceiptMore{display:none!important}body.bb-receipt-print .bb-receipt-table{overflow:visible!important}body.bb-receipt-print .bb-receipt-table table{min-width:0!important}body.bb-receipt-print tr{break-inside:avoid}body.bb-receipt-print #bbReceiptPaper{width:100%!important;max-width:none!important;padding:0!important}body.bb-receipt-print .bb-receipt-overview{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)!important}body.bb-receipt-print #bbReceiptPaper dl{grid-template-columns:repeat(2,minmax(0,1fr))!important}body.bb-receipt-print .bb-receipt-lines table{min-width:0!important}body.bb-receipt-print thead{display:table-header-group}body.bb-receipt-print .bb-receipt-overview,body.bb-receipt-print footer{break-inside:avoid}}';
  document.head.append(css);
  $('bbReceiptClose').onclick=close;$('bbReceiptBack').onclick=()=>list(true);$('bbReceiptRefresh').onclick=()=>mode==='detail'?detail(receiptId):list(true);$('bbReceiptMore').onclick=()=>list(false);
  $('bbReceiptSearch').oninput=()=>{clearTimeout(searchTimer);epoch++;searchTimer=setTimeout(()=>list(true),220)};
  $('bbReceiptBody').onclick=e=>{const b=e.target.closest('button[data-receipt-index]');if(b&&valid()){const r=rows[Number(b.dataset.receiptIndex)];if(r)void detail(r.receiptId)}};
  $('bbReceiptPrint').onclick=()=>{if(!valid()||!selected)return;document.body.classList.add('bb-receipt-print');const page=document.createElement('style');page.textContent='@page{size:A4 landscape;margin:10mm}';document.head.append(page);const clean=()=>{document.body.classList.remove('bb-receipt-print');page.remove()};window.addEventListener('afterprint',clean,{once:true});try{window.print()}catch(e){clean();notice(String(e?.message||e))}};
- $('bbReceiptShare').onclick=share;
+ $('bbReceiptShare').onclick=()=>picture(true);
+ if(!window.BBDailyCashMobileAdapter){
+   const save=document.createElement('button');save.textContent='Save to Device';save.hidden=true;
+   save.onclick=()=>picture(false);$('bbReceiptPrint').before(save);
+   new MutationObserver(()=>{save.hidden=$('bbReceiptPrint').hidden;save.disabled=$('bbReceiptPrint').disabled}).observe($('bbReceiptPrint'),{attributes:true});
+ }
+ css.textContent+='#bbReceiptPaper .bb-receipt-lines table{font-size:16.8px}#bbReceiptPaper :is(th,td,dd){overflow-wrap:anywhere;white-space:normal} .bb-receipt-head{flex-wrap:wrap}';
  d.addEventListener('cancel',e=>{e.preventDefault();close()});window.addEventListener('storage',()=>{if(d.open&&!valid())close()});
- window.BBClosingReceiptV1={showSubmitted:id=>{void detail(String(id||''),true)}};
+ window.BBClosingReceiptV1={renderPages,showSubmitted:id=>{void detail(String(id||''),true)}};
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
