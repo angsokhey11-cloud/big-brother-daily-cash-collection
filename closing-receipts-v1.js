@@ -28,7 +28,7 @@ function renderList(){
  $('bbReceiptMore').hidden=!hasMore;$('bbReceiptMore').disabled=busy;
 }
 function setMode(v){
- mode=v;const list=v==='list';$('bbReceiptSearch').hidden=!list;$('bbReceiptBack').hidden=list;$('bbReceiptPrint').hidden=list;$('bbReceiptShare').hidden=list;$('bbReceiptMore').hidden=true;
+ $('bbTgPane').hidden=true;mode=v;const list=v==='list';$('bbReceiptSearch').hidden=!list;$('bbReceiptBack').hidden=list;$('bbReceiptPrint').hidden=list;$('bbReceiptShare').hidden=list;$('bbReceiptMore').hidden=true;
  $('bbReceiptTitle').textContent=list?'Closing Receipts':'Cash Collection Closing Receipt';
  $('bbReceiptPrint').disabled=true;$('bbReceiptShare').disabled=true;
 }
@@ -92,20 +92,71 @@ async function detail(id,submitted=false){
   selected=r;renderReceipt(r);notice(submitted?'Successfully submitted to Admin. Approval is separate.':'');
  }catch(e){if(token===epoch&&valid())notice((submitted?'Submission succeeded. Do not submit again. ':'')+String(e?.message||e)+' — use Refresh or Closing Receipts.')}
 }
-function shareText(r){
- const parts=['BIG BROTHER — Cash Collection Closing Receipt',r.receiptId+' · '+dt(r.submittedAt),'Salesman: '+r.salesman+' · '+r.location,'Submitted by: '+r.submittedBy,'Method: '+r.method,'Approval: '+status(r)];
- for(const [label,lines] of [['Cash sales',r.salesLines],['Old A/R cash',r.arLines]])if(lines?.length){parts.push(label);for(const x of lines)parts.push(x.invoiceNo+' · '+x.customer+' · '+money(x.amount,x.currency));}
- parts.push('Sales cash counted: '+money(r.salesCashUSD,'USD')+' · '+money(r.salesCashKHR,'KHR'),'A/R cash requested: '+money(r.arUSD,'USD')+' · '+money(r.arKHR,'KHR'),(r.cashCounted?'Total physical cash submitted: ':'Total A/R cash requested (no separate physical count): ')+money(r.totalUSD,'USD')+' · '+money(r.totalKHR,'KHR'),'Submission receipt — Admin approval is separate.');
- if(Number(r.refundUSD)>0)parts.push('Salesman refund deduction: '+money(r.refundUSD,'USD'));
- if(r.customerRefundLines?.length){parts.push('Customer balance refunds');for(const x of r.customerRefundLines)parts.push(x.refundId+' · '+x.customer+' · −'+money(x.amount,x.currency)+' · '+(x.sources||[]).map(y=>y.transactionId).join(', '));}
- if(r.expenseLines?.length){parts.push('Expenses paid from collected cash');for(const x of r.expenseLines)parts.push(x.expenseId+' · '+x.description+' · −'+money(x.amount,x.currency)+recordedExpenseValue(x));}
- if(r.method==='Deposit to Company Bank')parts.push('Bank deposit: '+money(r.bankDepositUSD,'USD'));
- return parts.join('\n');
+let deliveryBusy=false;
+async function telegramCall(record,fields){
+ const host=location.hostname;
+ if(host==='localhost'||host==='127.0.0.1'||host.endsWith('.local')||['8081','8083','8443'].includes(location.port)||new URLSearchParams(location.search).get('localbrain')==='1')throw Error('Use the online app to share this receipt.');
+ const session=await adapter.ensureSession();
+ if(!valid()||record!==selected||session?.user?.id!==owner)throw Error('Sign in again and reopen the receipt.');
+ const form=new FormData();
+ form.set('receiptId',record.receiptId);
+ for(const [k,v] of Object.entries(fields))form.set(k,v);
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);
+ try{
+   const response=await fetch('https://sjfhlaclgmkwwofzstok.supabase.co/functions/v1/bb-closing-receipt-telegram',{
+     method:'POST',headers:{apikey:'sb_publishable_w762jR65CWwlO30fKQsYOw_6L9grx8S',Authorization:'Bearer '+session.access_token},body:form,signal:controller.signal
+   });
+   const result=await response.json();
+   if(!response.ok||!result?.success)throw Error(result?.message||'Telegram delivery was not confirmed.');
+   return result;
+ }finally{clearTimeout(timeout)}
 }
-async function share(){
- if(!valid()||!selected)return;const text=shareText(selected);
- try{if(navigator.share)await navigator.share({title:'BIG BROTHER '+selected.receiptId,text});else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);notice('Receipt copied. Paste into Telegram or your preferred app.')}else throw Error('Copy is unavailable');}
- catch(e){if(e?.name==='AbortError')return;if(!valid())return;const ta=document.createElement('textarea');ta.value=text;ta.readOnly=true;ta.style.width='100%';ta.rows=8;$('bbReceiptBody').prepend(ta);ta.focus();ta.select();notice('Select and copy the receipt text to share.')}
+async function chooseTelegram(){
+ if(deliveryBusy||!valid()||!selected)return;
+ const record=selected,paper=$('bbReceiptPaper'),btn=$('bbReceiptShare');
+ const current=()=>valid()&&record===selected&&paper===$('bbReceiptPaper');
+ const pane=$('bbTgPane');
+ if(!pane.hidden){pane.hidden=true;notice('');return}
+ deliveryBusy=true;btn.disabled=true;notice('Checking Telegram destinations…');
+ try{
+   const {options}=await telegramCall(record,{action:'options'});
+   if(!current())return;
+   pane.replaceChildren();
+   const title=document.createElement('strong');title.textContent='Share '+record.receiptId+' to Telegram';pane.append(title);
+   const send=document.createElement('button'),cancel=document.createElement('button');
+   send.type=cancel.type='button';send.disabled=true;send.textContent='Send picture';cancel.textContent='Cancel';
+   let choice;
+   for(const [kind,fallback] of [['personal','My Telegram · No verified Sangha link'],['location','Daily Sale group · No eligible location topic']]){
+     const option=options.find(o=>o.kind===kind),label=document.createElement('label'),radio=document.createElement('input');
+     radio.type='radio';radio.name='bbTgChoice';radio.disabled=!option;
+     radio.onchange=()=>{choice=option;send.disabled=!choice};
+     label.append(radio,document.createTextNode(option?.label||fallback));pane.append(label);
+   }
+   const note=document.createElement('small');note.textContent='The full receipt includes customers, cash and expenses. Check the destination before sending.';
+   cancel.onclick=()=>{pane.hidden=true;notice('')};
+   send.onclick=async()=>{
+     if(!current()||!choice||deliveryBusy)return;
+     deliveryBusy=true;send.disabled=btn.disabled=true;pane.hidden=true;
+     let sent=0;
+     try{
+       notice('Preparing receipt pictures…');await document.fonts.ready;
+       if(!current())return;
+       const files=await renderPages(paper,record.receiptId.replace(/[^a-zA-Z0-9_-]/g,'_'));
+       if(!files.length||files.length>100)throw Error('Use Save to Device for this receipt.');
+       for(const file of files){
+         if(!current())return;
+         notice('Sending '+(sent+1)+' of '+files.length+' to '+choice.label+'…');
+         const reply=await telegramCall(record,{action:'send',destination:choice.key,page:sent+1,pages:files.length,image:file});
+         if(reply.sent!==true||reply.page!==sent+1)throw Error('Telegram did not confirm this page.');
+         sent++;
+       }
+       if(current())notice('Sent '+sent+' picture'+(sent===1?'':'s')+' to '+choice.label+'.');
+     }catch(e){if(current())notice(sent+' page(s) confirmed. '+e.message+' Check Telegram before retrying.')}
+     finally{deliveryBusy=false;btn.disabled=!selected}
+   };
+   pane.append(note,send,cancel);pane.hidden=false;notice('');
+ }catch(e){if(current())notice('Telegram unavailable. '+e.message)}
+ finally{deliveryBusy=false;btn.disabled=!selected}
 }
 async function renderPages(paper,id){
  const width=1680,height=1188,margin=54,inner=width-2*margin;
@@ -256,7 +307,10 @@ function boot(){
  $('bbReceiptSearch').oninput=()=>{clearTimeout(searchTimer);epoch++;searchTimer=setTimeout(()=>list(true),220)};
  $('bbReceiptBody').onclick=e=>{const b=e.target.closest('button[data-receipt-index]');if(b&&valid()){const r=rows[Number(b.dataset.receiptIndex)];if(r)void detail(r.receiptId)}};
  $('bbReceiptPrint').onclick=()=>{if(!valid()||!selected)return;document.body.classList.add('bb-receipt-print');const page=document.createElement('style');page.textContent='@page{size:A4 landscape;margin:10mm}';document.head.append(page);const clean=()=>{document.body.classList.remove('bb-receipt-print');page.remove()};window.addEventListener('afterprint',clean,{once:true});try{window.print()}catch(e){clean();notice(String(e?.message||e))}};
- $('bbReceiptShare').onclick=()=>picture(true);
+ const pane=document.createElement('section');pane.id='bbTgPane';pane.hidden=true;
+ $('bbReceiptNotice').after(pane);
+ css.textContent+='#bbTgPane{background:#f0f7ff;padding:12px 16px;overflow:auto;flex:none;max-height:55dvh;border-bottom:1px solid #b7cee6;font-size:14px}#bbTgPane label{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:42px;overflow-wrap:anywhere}#bbTgPane input{width:18px;height:18px;flex:none;margin:0}#bbTgPane small{display:block;margin-bottom:10px}#bbTgPane button{border:1px solid #abc4dd;background:white;color:#16395f;padding:10px 14px;margin-right:8px;border-radius:8px;cursor:pointer}#bbTgPane button:first-of-type{background:#1263ac;color:white}#bbTgPane button:disabled{opacity:.5}';
+ $('bbReceiptShare').onclick=()=>window.BBDailyCashMobileAdapter&&location.hostname!=='app.bigbrother.test'?picture(true):chooseTelegram();
  if(!window.BBDailyCashMobileAdapter){
    const save=document.createElement('button');save.textContent='Save to Device';save.hidden=true;
    save.onclick=()=>picture(false);$('bbReceiptPrint').before(save);
